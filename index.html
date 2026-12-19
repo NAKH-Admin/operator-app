@@ -78,7 +78,13 @@
 </style>
 </head>
 <body>
-  <div id="gate" class="gate">This Operator isn't paired with this phone yet.<br>Open the pairing link from your Mac.</div>
+  <div id="gate" class="gate">
+    <p>This Operator isn't paired with this phone yet.</p>
+    <p style="font-size:14px">Paste your pairing link here:</p>
+    <input id="pairInput" placeholder="https://...#t=..." autocomplete="off" autocapitalize="off"
+      style="width:100%;max-width:420px;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:15px">
+    <p><button id="pairBtn" class="b-yes" style="padding:14px 28px;margin-top:6px">Pair</button></p>
+  </div>
   <main id="main" hidden>
     <header>
       <h1>Operator</h1>
@@ -103,8 +109,11 @@ const CONFIG = { supabaseUrl: 'https://iptujnpsapezqyetredr.supabase.co', publis
 
 // Pairing: the link from the Mac carries the device token after #t=. Keep it, then clean the address bar.
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+// On iPhone the home screen app has its own storage, separate from Safari, and is saved with the page's
+// current address. So the key stays in the address until the app runs from the home screen.
+const standalone = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const hash = new URLSearchParams(location.hash.slice(1));
-if (hash.get('t')) { store.set('op_token', hash.get('t')); history.replaceState(null, '', location.pathname); }
+if (hash.get('t')) { store.set('op_token', hash.get('t')); if (standalone) history.replaceState(null, '', location.pathname); }
 const TOKEN = store.get('op_token');
 
 const $ = (id) => document.getElementById(id);
@@ -223,6 +232,12 @@ $('notify').addEventListener('click', () => enablePush().catch(() => toast('Coul
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 if (typeof Notification !== 'undefined' && Notification.permission === 'granted') $('notify').textContent = 'Alerts on';
 
+$('pairBtn').addEventListener('click', () => {
+  const v = $('pairInput').value.trim();
+  const t = (v.match(/[#&]t=([A-Za-z0-9_-]+)/) || [null, v.match(/^[A-Za-z0-9_-]{30,}$/) ? v : null])[1];
+  if (!t) { toast('That link does not look right'); return; }
+  store.set('op_token', t); location.replace(location.pathname);
+});
 if (!TOKEN) { $('gate').style.display = 'block'; }
 else {
   $('main').hidden = false; refresh();
