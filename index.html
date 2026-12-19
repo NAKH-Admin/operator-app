@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Operator">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>Operator</title>
+<style>
+  :root {
+    --bg: #0a0a0c; --panel: #141418; --panel-2: #1b1b21; --line: #26262e;
+    --text: #f4f3f1; --dim: #8d8c94; --faint: #5a5961;
+    --yes: #7fd1a3; --no: #ef8a80; --later: #c9b37a; --accent: #e9e4da;
+    --radius: 22px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body {
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+    padding: max(env(safe-area-inset-top), 18px) 18px calc(env(safe-area-inset-bottom) + 28px);
+    min-height: 100vh; -webkit-font-smoothing: antialiased;
+  }
+  header { display: flex; align-items: center; justify-content: space-between; margin: 8px 2px 22px; }
+  h1 { font: 600 30px/1 -apple-system, "SF Pro Display", system-ui; letter-spacing: -0.02em; margin: 0; }
+  .status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--dim); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); box-shadow: 0 0 0 4px rgba(255,255,255,0.03); }
+  .dot.on { background: var(--yes); box-shadow: 0 0 12px rgba(127,209,163,0.6); }
+  .dot.shadow { background: var(--later); box-shadow: 0 0 12px rgba(201,179,122,0.5); }
+  .dot.off { background: var(--no); box-shadow: 0 0 12px rgba(239,138,128,0.6); }
+  .greeting { color: var(--dim); font-size: 15px; margin: -10px 2px 22px; }
+  .section { font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--faint); margin: 30px 4px 12px; }
+  .card {
+    background: linear-gradient(180deg, var(--panel-2), var(--panel)); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 18px 18px 14px; margin-bottom: 14px;
+    transition: transform .25s ease, opacity .25s ease;
+  }
+  .card.leaving { transform: translateX(40px); opacity: 0; }
+  .meta { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .chip { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; padding: 4px 9px; border-radius: 99px; background: #23232b; color: var(--accent); }
+  .chip.low { color: var(--later); }
+  .kind { font-size: 12px; color: var(--faint); }
+  .title { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 6px; }
+  .why { color: var(--dim); font-size: 14px; margin: 0 0 10px; }
+  .detail { white-space: pre-wrap; background: #0f0f13; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; font-size: 14px; color: #d9d8d4; margin: 0 0 12px; max-height: 220px; overflow: auto; }
+  .reasons { font-size: 13px; color: var(--later); margin: 0 0 12px; }
+  .actions { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; }
+  .actions.with-decide { grid-template-columns: 1.4fr 1fr 1fr 1.1fr; }
+  button {
+    font: 600 15px/1 inherit; border: 0; border-radius: 14px; padding: 14px 8px; color: var(--text);
+    background: #24242c; cursor: pointer; transition: transform .1s ease, background .2s ease;
+  }
+  button:active { transform: scale(0.97); }
+  .b-yes { background: var(--yes); color: #08130d; }
+  .b-no { color: var(--no); }
+  .b-later { color: var(--later); }
+  .b-decide { color: var(--accent); }
+  .empty { text-align: center; padding: 46px 20px; border: 1px dashed var(--line); border-radius: var(--radius); color: var(--dim); }
+  .empty strong { display: block; color: var(--text); font-size: 18px; margin-bottom: 6px; font-weight: 600; }
+  .row { display: flex; justify-content: space-between; gap: 12px; padding: 11px 4px; border-bottom: 1px solid #18181d; font-size: 14px; }
+  .row .t { color: #cfcec9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .s { color: var(--faint); flex: none; font-size: 12px; }
+  .bar { display: flex; gap: 10px; margin-top: 30px; }
+  .bar button { flex: 1; background: var(--panel); border: 1px solid var(--line); font-weight: 500; color: var(--dim); }
+  .stop { position: relative; overflow: hidden; }
+  .stop.killed { color: var(--yes); }
+  .stop .fill { position: absolute; inset: 0; background: rgba(239,138,128,.25); transform: scaleX(0); transform-origin: left; }
+  .stop.holding .fill { transform: scaleX(1); transition: transform 1.2s linear; }
+  .gate { display: none; text-align: center; padding-top: 30vh; color: var(--dim); }
+  .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translateX(-50%) translateY(20px); opacity: 0;
+    background: #f4f3f1; color: #0a0a0c; padding: 11px 18px; border-radius: 99px; font-size: 14px; font-weight: 600; transition: all .25s ease; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+  <div id="gate" class="gate">This Operator isn't paired with this phone yet.<br>Open the pairing link from your Mac.</div>
+  <main id="main" hidden>
+    <header>
+      <h1>Operator</h1>
+      <div class="status"><span id="dot" class="dot"></span><span id="statusText">Connecting</span></div>
+    </header>
+    <p id="greeting" class="greeting"></p>
+
+    <div id="cards"></div>
+
+    <div class="section">Recent</div>
+    <div id="activity"></div>
+
+    <div class="bar">
+      <button id="notify">Turn on alerts</button>
+      <button id="stop" class="stop"><span class="fill"></span><span id="stopLabel">Hold to stop</span></button>
+    </div>
+  </main>
+  <div id="toast" class="toast"></div>
+
+<script>
+const CONFIG = { supabaseUrl: 'https://iptujnpsapezqyetredr.supabase.co', publishableKey: 'sb_publishable_f5HbvKgYe9P6sp2QAEuL7w_xQO7VN4K', vapidPublicKey: 'BHMPyARfscaUytDXFf1bdQLM1HYqmyRSaoYMacl-LRdPB6_DTFwAHYy4kWw-02C-P6Jb5n9F4Dvd8V-c4tPFTIc' };
+
+// Pairing: the link from the Mac carries the device token after #t=. Keep it, then clean the address bar.
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+const hash = new URLSearchParams(location.hash.slice(1));
+if (hash.get('t')) { store.set('op_token', hash.get('t')); history.replaceState(null, '', location.pathname); }
+const TOKEN = store.get('op_token');
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function rpc(fn, args) {
+  const res = await fetch(`${CONFIG.supabaseUrl}/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    headers: { apikey: CONFIG.publishableKey, 'content-type': 'application/json' },
+    body: JSON.stringify({ p_token: TOKEN, ...args }),
+  });
+  if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? 'unpaired' : `HTTP ${res.status}`);
+  const t = await res.text();
+  return t ? JSON.parse(t) : null;
+}
+
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+const KIND = { note: 'Note', draft_email: 'Draft reply', send_email: 'Send email', archive_email: 'Archive', file_document: 'File', create_task: 'Task', payment: 'Payment', delete: 'Delete', sign: 'Sign' };
+const STATUS = { done: 'Done', shadow: 'Would do', shadow_approved: 'Approved (shadow)', awaiting: 'Waiting', snoozed: 'Later', stopped: 'Stopped', refused: 'Refused', declined: 'No', failed: 'Failed', undone: 'Undone', blocked: 'Paused' };
+
+function ago(iso) {
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 90) return 'now';
+  if (s < 3600) return `${Math.round(s / 60)}m`;
+  if (s < 86400) return `${Math.round(s / 3600)}h`;
+  return `${Math.round(s / 86400)}d`;
+}
+
+function greet(n) {
+  const h = new Date().getHours();
+  const part = h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening';
+  return n ? `${part}. ${n} ${n === 1 ? 'thing needs' : 'things need'} you.` : `${part}. Nothing needs you right now.`;
+}
+
+function render(data) {
+  const s = data.state || {};
+  const alive = s.heartbeat && Date.now() - new Date(s.heartbeat).getTime() < 5 * 60e3;
+  const killed = s.killed === 'true';
+  $('dot').className = 'dot ' + (!alive || killed ? 'off' : s.mode === 'live' ? 'on' : 'shadow');
+  $('statusText').textContent = !alive ? 'Mac offline' : killed ? 'Stopped' : s.mode === 'live' ? 'Live' : 'Shadow mode';
+  $('stopLabel').textContent = killed ? 'Resume' : 'Hold to stop';
+  $('stop').classList.toggle('killed', killed);
+  $('greeting').textContent = greet(data.cards.length);
+
+  $('cards').innerHTML = data.cards.length ? data.cards.map((c) => `
+    <article class="card" id="c-${esc(c.id)}">
+      <div class="meta"><span class="chip ${c.confidence === 'low' ? 'low' : ''}">${esc(c.vault)}</span><span class="kind">${esc(KIND[c.kind] || c.kind)}${c.confidence ? ' · ' + esc(c.confidence) + ' confidence' : ''}</span></div>
+      <p class="title">${esc(c.title)}</p>
+      <p class="why">${esc(c.why)}</p>
+      ${c.detail ? `<div class="detail">${esc(c.detail)}</div>` : ''}
+      ${(c.reasons || []).length ? `<p class="reasons">${esc(c.reasons.join(' '))}</p>` : ''}
+      <div class="actions ${c.kind === 'payment' ? '' : 'with-decide'}">
+        <button class="b-yes" data-id="${esc(c.id)}" data-a="yes">Yes</button>
+        <button class="b-later" data-id="${esc(c.id)}" data-a="later">Later</button>
+        <button class="b-no" data-id="${esc(c.id)}" data-a="no">No</button>
+        ${c.kind === 'payment' ? '' : `<button class="b-decide" data-id="${esc(c.id)}" data-a="decide">You decide</button>`}
+      </div>
+    </article>`).join('') : `<div class="empty"><strong>All clear</strong>Go live your life. I'll tap you if something comes up.</div>`;
+
+  $('activity').innerHTML = (data.activity || []).slice(0, 12).map((a) =>
+    `<div class="row"><span class="t">${esc(a.title)}</span><span class="s">${esc(STATUS[a.status] || a.status)} · ${ago(a.at)}</span></div>`).join('')
+    || '<div class="row"><span class="t">Nothing yet</span></div>';
+}
+
+let state = null;
+async function refresh() {
+  try { state = await rpc('op_app_home', {}); render(state); }
+  catch (e) {
+    if (e.message === 'unpaired') { $('main').hidden = true; $('gate').style.display = 'block'; }
+    else { $('dot').className = 'dot off'; $('statusText').textContent = 'No connection'; }
+  }
+}
+
+$('cards').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const card = $('c-' + b.dataset.id); card.classList.add('leaving');
+  try {
+    await rpc('op_app_answer', { p_id: b.dataset.id, p_answer: b.dataset.a });
+    if (navigator.vibrate) navigator.vibrate(10);
+    toast({ yes: 'On it', no: 'Dropped', later: 'Back in 3 hours', decide: 'Your call, handled' }[b.dataset.a]);
+    setTimeout(refresh, 300);
+  } catch { card.classList.remove('leaving'); toast('Did not go through. Try again.'); }
+});
+
+// Kill switch: hold 1.2 seconds to stop, tap to resume.
+let holdTimer = null;
+const stopBtn = $('stop');
+stopBtn.addEventListener('pointerdown', () => {
+  if (state?.state?.killed === 'true') return;
+  stopBtn.classList.add('holding');
+  holdTimer = setTimeout(async () => { stopBtn.classList.remove('holding'); await rpc('op_app_kill', { p_on: true }); toast('Stopping everything'); setTimeout(refresh, 1500); }, 1200);
+});
+['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => stopBtn.addEventListener(ev, () => { clearTimeout(holdTimer); stopBtn.classList.remove('holding'); }));
+stopBtn.addEventListener('click', async () => {
+  if (state?.state?.killed !== 'true') return;
+  await rpc('op_app_kill', { p_on: false }); toast('Resuming'); setTimeout(refresh, 1500);
+});
+
+// Push alerts. On iPhone this works once the app is on the home screen.
+function b64ToBytes(b64) { const p = '='.repeat((4 - b64.length % 4) % 4); const s = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(s, (c) => c.charCodeAt(0)); }
+async function enablePush() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) { toast('Add Operator to your home screen first'); return; }
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') { toast('Alerts are off in Settings'); return; }
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(CONFIG.vapidPublicKey) });
+  await rpc('op_app_subscribe', { p_sub: sub.toJSON() });
+  $('notify').textContent = 'Alerts on'; toast('Alerts on');
+}
+$('notify').addEventListener('click', () => enablePush().catch(() => toast('Could not turn on alerts')));
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if (typeof Notification !== 'undefined' && Notification.permission === 'granted') $('notify').textContent = 'Alerts on';
+
+if (!TOKEN) { $('gate').style.display = 'block'; }
+else {
+  $('main').hidden = false; refresh();
+  setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 15000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+}
+</script>
+</body>
+</html>
