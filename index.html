@@ -72,6 +72,15 @@
   .stop .fill { position: absolute; inset: 0; background: rgba(239,138,128,.25); transform: scaleX(0); transform-origin: left; }
   .stop.holding .fill { transform: scaleX(1); transition: transform 1.2s linear; }
   .gate { display: none; text-align: center; padding-top: 30vh; color: var(--dim); }
+  .ask { display: flex; gap: 8px; margin: 0 0 18px; }
+  .ask textarea { flex: 1; resize: none; min-height: 52px; max-height: 160px; padding: 15px 16px; border-radius: 18px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--text); font: 16px/1.35 inherit; outline: none; }
+  .ask textarea:focus { border-color: #3a3a46; }
+  .ask button { flex: none; width: 56px; border-radius: 18px; background: var(--accent); color: #0a0a0c; font-size: 20px; }
+  .req { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px; margin-bottom: 10px; }
+  .req .q { color: var(--dim); font-size: 14px; margin: 0 0 8px; }
+  .req .a { white-space: pre-wrap; font-size: 15px; margin: 0; }
+  .req .working { color: var(--later); font-size: 14px; }
   .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translateX(-50%) translateY(20px); opacity: 0;
     background: #f4f3f1; color: #0a0a0c; padding: 11px 18px; border-radius: 99px; font-size: 14px; font-weight: 600; transition: all .25s ease; pointer-events: none; }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
@@ -91,6 +100,12 @@
       <div class="status"><span id="dot" class="dot"></span><span id="statusText">Connecting</span></div>
     </header>
     <p id="greeting" class="greeting"></p>
+
+    <form id="askForm" class="ask">
+      <textarea id="askText" rows="1" placeholder="Tell Operator what to do" enterkeyhint="send"></textarea>
+      <button type="submit" aria-label="Send">&#8593;</button>
+    </form>
+    <div id="requests"></div>
 
     <div id="cards"></div>
 
@@ -177,6 +192,10 @@ function render(data) {
       </div>
     </article>`).join('') : `<div class="empty"><strong>All clear</strong>Go live your life. I'll tap you if something comes up.</div>`;
 
+  $('requests').innerHTML = (data.requests || []).slice(0, 4).map((r) => `
+    <div class="req"><p class="q">${esc(r.text)}</p>${r.status === 'new' || r.status === 'working'
+      ? '<p class="working">On it…</p>' : `<p class="a">${esc(r.reply || '')}</p>`}</div>`).join('');
+
   $('activity').innerHTML = (data.activity || []).slice(0, 12).map((a) =>
     `<div class="row"><span class="t">${esc(a.title)}</span><span class="s">${esc(STATUS[a.status] || a.status)} · ${ago(a.at)}</span></div>`).join('')
     || '<div class="row"><span class="t">Nothing yet</span></div>';
@@ -200,6 +219,18 @@ $('cards').addEventListener('click', async (e) => {
     toast({ yes: 'On it', no: 'Dropped', later: 'Back in 3 hours', decide: 'Your call, handled' }[b.dataset.a]);
     setTimeout(refresh, 300);
   } catch { card.classList.remove('leaving'); toast('Did not go through. Try again.'); }
+});
+
+// Tell Operator: send a job to the Mac.
+const askText = $('askText');
+askText.addEventListener('input', () => { askText.style.height = 'auto'; askText.style.height = Math.min(askText.scrollHeight, 160) + 'px'; });
+askText.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('askForm').requestSubmit(); } });
+$('askForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = askText.value.trim(); if (!text) return;
+  askText.value = ''; askText.style.height = 'auto'; askText.blur();
+  try { await rpc('op_app_ask', { p_text: text }); toast('Sent'); refresh(); setTimeout(refresh, 5000); }
+  catch { askText.value = text; toast('Did not send. Try again.'); }
 });
 
 // Kill switch: hold 1.2 seconds to stop, tap to resume.
