@@ -87,6 +87,29 @@
   .req .q { color: var(--dim); font-size: 14px; margin: 0 0 8px; }
   .req .a { white-space: pre-wrap; font-size: 15px; margin: 0; }
   .req .working { color: var(--later); font-size: 14px; }
+  .crew { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .agent { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 13px 14px; cursor: pointer; transition: border-color .2s ease; min-height: 104px; display: flex; flex-direction: column; }
+  .agent.working { border-color: rgba(216,180,106,.55); }
+  .agent.open-x { grid-column: 1 / -1; }
+  .agent .n { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
+  .agent .pulse { width: 8px; height: 8px; border-radius: 50%; background: #3a3a44; flex: none; }
+  .agent.working .pulse { background: #d8b46a; box-shadow: 0 0 0 0 rgba(216,180,106,.6); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 7px rgba(216,180,106,0); } 100% { box-shadow: 0 0 0 0 rgba(216,180,106,0); } }
+  .agent .d { color: var(--dim); font-size: 13px; margin: 7px 0 8px; flex: 1; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .agent.working .d { color: #e7d3a6; }
+  .agent .f { color: var(--faint); font-size: 12px; }
+  .agent .f b { color: #d8b46a; font-weight: 600; }
+  .agent .more { display: none; margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+  .agent.open-x .more { display: block; }
+  .agent.open-x .d { -webkit-line-clamp: unset; }
+  .agent .lane { color: var(--faint); font-size: 12px; margin: 0 0 6px; }
+  .ev { display: flex; gap: 10px; padding: 9px 2px; border-bottom: 1px solid #18181d; font-size: 13px; }
+  .ev .who { color: #d8b46a; flex: none; width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .ev .what { color: #cfcec9; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ev .when { color: var(--faint); flex: none; font-size: 12px; }
+  .ev.handoff .what { color: #e7d3a6; }
+  .ev.failed .what, .ev.duplicate .what { color: var(--dim); }
+  .chip.agent-chip { background: rgba(216,180,106,.12); color: #d8b46a; }
   .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translateX(-50%) translateY(20px); opacity: 0;
     background: #f4f3f1; color: #0a0a0c; padding: 11px 18px; border-radius: 99px; font-size: 14px; font-weight: 600; transition: all .25s ease; pointer-events: none; }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
@@ -114,6 +137,12 @@
     <div id="requests"></div>
 
     <div id="cards"></div>
+
+    <div class="section">Crew</div>
+    <div id="crew" class="crew"></div>
+
+    <div class="section">War room</div>
+    <div id="events"></div>
 
     <div class="section">Recent</div>
     <div id="activity"></div>
@@ -197,7 +226,7 @@ function render(data) {
 
   $('cards').innerHTML = data.cards.length ? data.cards.map((c) => `
     <article class="card" id="c-${esc(c.id)}">
-      <div class="meta"><span class="chip ${c.confidence === 'low' ? 'low' : ''}">${esc(c.vault)}</span><span class="kind">${esc(KIND[c.kind] || c.kind)}${c.confidence ? ' · ' + esc(c.confidence) + ' confidence' : ''}</span></div>
+      <div class="meta"><span class="chip ${c.confidence === 'low' ? 'low' : ''}">${esc(c.vault)}</span>${c.agent ? `<span class="chip agent-chip">${esc(c.agent)}</span>` : ''}<span class="kind">${esc(KIND[c.kind] || c.kind)}${c.confidence ? ' · ' + esc(c.confidence) + ' confidence' : ''}</span></div>
       <p class="title">${esc(c.title)}</p>
       <p class="why">${esc(c.why)}</p>
       ${bodyHtml(c)}
@@ -211,6 +240,22 @@ function render(data) {
       <form class="reply" data-id="${esc(c.id)}"><textarea rows="1" placeholder="${c.kind === 'question' ? 'Answer, type or tap the mic' : 'Or tell me what to do'}"></textarea><button>Send</button></form>
     </article>`).join('') : `<div class="empty"><strong>All clear</strong>Go live your life. I'll tap you if something comes up.</div>`;
 
+
+  const EV = { started: 'started', finished: '', failed: 'failed:', card: 'card for you:', claimed: 'claimed', duplicate: '', handoff: 'handed off', note: '' };
+  const names = Object.fromEntries((data.crew || []).map((a) => [a.id, a.name]));
+  const evRow = (e) => `<div class="ev ${esc(e.type)}"><span class="who">${esc(names[e.agent] || e.agent)}</span><span class="what">${esc((EV[e.type] ? EV[e.type] + ' ' : '') + e.text)}</span><span class="when">${ago(e.at)}</span></div>`;
+  $('crew').innerHTML = (data.crew || []).map((a) => {
+    const mine = (data.events || []).filter((e) => e.agent === a.id).slice(0, 6);
+    const line = a.state === 'working' ? (a.doing || 'Working') + '…' : (a.last_summary || 'Standing by');
+    return `<div class="agent ${a.state === 'working' ? 'working' : ''} ${openAgent === a.id ? 'open-x' : ''}" data-agent="${esc(a.id)}">
+      <div class="n"><span class="pulse"></span>${esc(a.name)}</div>
+      <div class="d">${esc(line)}</div>
+      <div class="f">${a.open_cards ? `<b>${a.open_cards} for you</b> · ` : ''}${a.done_today} today${a.last_run ? ' · ' + ago(a.last_run) : ''}</div>
+      <div class="more"><p class="lane">${esc(a.lane)}</p>${mine.map(evRow).join('') || '<div class="ev"><span class="what">Nothing yet</span></div>'}</div>
+    </div>`;
+  }).join('');
+  $('events').innerHTML = (data.events || []).slice(0, 15).map(evRow).join('') || '<div class="row"><span class="t">Quiet so far</span></div>';
+
   $('requests').innerHTML = (data.requests || []).slice(0, 4).map((r) => `
     <div class="req"><p class="q">${esc(r.text)}</p>${r.status === 'new' || r.status === 'working'
       ? '<p class="working">On it…</p>' : `<p class="a">${esc(r.reply || '')}</p>`}</div>`).join('');
@@ -221,6 +266,8 @@ function render(data) {
 }
 
 let state = null;
+let openAgent = null;
+document.addEventListener('click', (e) => { const t = e.target.closest('.agent'); if (!t) return; openAgent = openAgent === t.dataset.agent ? null : t.dataset.agent; if (state) render(state); });
 async function refresh() {
   try { state = await rpc('op_app_home', {}); render(state); }
   catch (e) {
