@@ -47,6 +47,12 @@
   .kind { font-size: 12px; color: var(--faint); }
   .title { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 6px; }
   .why { color: var(--dim); font-size: 14px; margin: 0 0 10px; }
+  .edit { width: 100%; box-sizing: border-box; min-height: 140px; background: #0f0f13; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; font: inherit; font-size: 14px; color: #ecebe7; margin: 0 0 4px; resize: vertical; }
+  .edit:focus, .reply textarea:focus { outline: none; border-color: #6b6aff; }
+  .hint { font-size: 12px; color: #7d7c78; margin: 0 0 12px; }
+  .reply { display: flex; gap: 8px; align-items: flex-end; margin-top: 10px; }
+  .reply textarea { flex: 1; min-height: 42px; max-height: 140px; background: #0f0f13; border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; font: inherit; font-size: 15px; color: #ecebe7; resize: none; }
+  .reply button { height: 42px; padding: 0 16px; border-radius: 14px; border: 0; background: #6b6aff; color: #fff; font-weight: 600; }
   .detail { white-space: pre-wrap; background: #0f0f13; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; font-size: 14px; color: #d9d8d4; margin: 0 0 12px; max-height: 220px; overflow: auto; }
   .reasons { font-size: 13px; color: var(--later); margin: 0 0 12px; }
   .actions { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; }
@@ -120,7 +126,7 @@
   <div id="toast" class="toast"></div>
 
 <script>
-const CONFIG = { supabaseUrl: 'https://iptujnpsapezqyetredr.supabase.co', publishableKey: 'sb_publishable_f5HbvKgYe9P6sp2QAEuL7w_xQO7VN4K', vapidPublicKey: 'BHMPyARfscaUytDXFf1bdQLM1HYqmyRSaoYMacl-LRdPB6_DTFwAHYy4kWw-02C-P6Jb5n9F4Dvd8V-c4tPFTIc' };
+const CONFIG = { supabaseUrl: '__SUPABASE_URL__', publishableKey: '__PUBLISHABLE_KEY__', vapidPublicKey: '__VAPID_PUBLIC_KEY__' };
 
 // Pairing: the link from the Mac carries the device token after #t=. Keep it, then clean the address bar.
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
@@ -150,8 +156,8 @@ function toast(msg) {
   clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 1800);
 }
 
-const KIND = { note: 'Note', draft_email: 'Draft reply', send_email: 'Send email', archive_email: 'Archive', file_document: 'File', create_task: 'Task', payment: 'Payment', delete: 'Delete', sign: 'Sign' };
-const STATUS = { done: 'Done', shadow: 'Would do', shadow_approved: 'Approved (shadow)', awaiting: 'Waiting', snoozed: 'Later', stopped: 'Stopped', refused: 'Refused', declined: 'No', failed: 'Failed', undone: 'Undone', blocked: 'Paused' };
+const KIND = { note: 'Note', draft_email: 'Draft reply', send_email: 'Send email', archive_email: 'Archive', file_document: 'File', create_task: 'Task', payment: 'Payment', delete: 'Delete', sign: 'Sign', question: 'Question' };
+const STATUS = { done: 'Done', shadow: 'Would do', shadow_approved: 'Approved (shadow)', awaiting: 'Waiting', snoozed: 'Later', stopped: 'Stopped', refused: 'Refused', declined: 'No', failed: 'Failed', undone: 'Undone', blocked: 'Paused' , replied: 'You answered' };
 
 function ago(iso) {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -167,7 +173,19 @@ function greet(n) {
   return n ? `${part}. ${n} ${n === 1 ? 'thing needs' : 'things need'} you.` : `${part}. Nothing needs you right now.`;
 }
 
+// Draft cards: the email is editable. Everything else shows read only.
+function splitDraft(d) { const m = /^To (.+)\n\n([\s\S]*)$/.exec(d || ''); return m ? { to: m[1], body: m[2] } : { to: null, body: d || '' }; }
+function bodyHtml(c) {
+  if (c.kind === 'draft_email' && c.detail) {
+    const d = splitDraft(c.detail);
+    return `${d.to ? `<p class="hint">To ${esc(d.to)}</p>` : ''}<textarea class="edit" data-orig="${esc(d.body)}">${esc(d.body)}</textarea><p class="hint">Change anything, then tap Yes. I'll use your version.</p>`;
+  }
+  return c.detail ? `<div class="detail">${esc(c.detail)}</div>` : '';
+}
+
 function render(data) {
+  // Don't wipe a card he's typing in.
+  if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#cards')) return;
   const s = data.state || {};
   const alive = s.heartbeat && Date.now() - new Date(s.heartbeat).getTime() < 5 * 60e3;
   const killed = s.killed === 'true';
@@ -182,14 +200,15 @@ function render(data) {
       <div class="meta"><span class="chip ${c.confidence === 'low' ? 'low' : ''}">${esc(c.vault)}</span><span class="kind">${esc(KIND[c.kind] || c.kind)}${c.confidence ? ' · ' + esc(c.confidence) + ' confidence' : ''}</span></div>
       <p class="title">${esc(c.title)}</p>
       <p class="why">${esc(c.why)}</p>
-      ${c.detail ? `<div class="detail">${esc(c.detail)}</div>` : ''}
+      ${bodyHtml(c)}
       ${(c.reasons || []).length ? `<p class="reasons">${esc(c.reasons.join(' '))}</p>` : ''}
-      <div class="actions ${c.kind === 'payment' ? '' : 'with-decide'}">
+      ${c.kind === 'question' ? '' : `<div class="actions ${c.kind === 'payment' ? '' : 'with-decide'}">
         <button class="b-yes" data-id="${esc(c.id)}" data-a="yes">Yes</button>
         <button class="b-later" data-id="${esc(c.id)}" data-a="later">Later</button>
         <button class="b-no" data-id="${esc(c.id)}" data-a="no">No</button>
         ${c.kind === 'payment' ? '' : `<button class="b-decide" data-id="${esc(c.id)}" data-a="decide">You decide</button>`}
-      </div>
+      </div>`}
+      <form class="reply" data-id="${esc(c.id)}"><textarea rows="1" placeholder="${c.kind === 'question' ? 'Answer, type or tap the mic' : 'Or tell me what to do'}"></textarea><button>Send</button></form>
     </article>`).join('') : `<div class="empty"><strong>All clear</strong>Go live your life. I'll tap you if something comes up.</div>`;
 
   $('requests').innerHTML = (data.requests || []).slice(0, 4).map((r) => `
@@ -214,10 +233,26 @@ $('cards').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-a]'); if (!b) return;
   const card = $('c-' + b.dataset.id); card.classList.add('leaving');
   try {
-    await rpc('op_app_answer', { p_id: b.dataset.id, p_answer: b.dataset.a });
+    const ed = card.querySelector('.edit');
+    const body = ed && b.dataset.a === 'yes' && ed.value !== ed.dataset.orig ? ed.value : null;
+    await rpc('op_app_answer', { p_id: b.dataset.id, p_answer: b.dataset.a, p_note: null, p_body: body });
     if (navigator.vibrate) navigator.vibrate(10);
     toast({ yes: 'On it', no: 'Dropped', later: 'Back in 3 hours', decide: 'Your call, handled' }[b.dataset.a]);
     setTimeout(refresh, 300);
+  } catch { card.classList.remove('leaving'); toast('Did not go through. Try again.'); }
+});
+
+// Answer a card in his own words (keyboard mic works for voice).
+$('cards').addEventListener('input', (e) => { const t = e.target; if (t.matches('.reply textarea')) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 140) + 'px'; } });
+$('cards').addEventListener('submit', async (e) => {
+  const f = e.target.closest('form.reply'); if (!f) return;
+  e.preventDefault();
+  const t = f.querySelector('textarea'); const note = t.value.trim(); if (!note) return;
+  const card = $('c-' + f.dataset.id); t.blur(); card.classList.add('leaving');
+  try {
+    await rpc('op_app_answer', { p_id: f.dataset.id, p_answer: 'reply', p_note: note, p_body: null });
+    if (navigator.vibrate) navigator.vibrate(10);
+    toast('Got it, on it'); setTimeout(refresh, 300);
   } catch { card.classList.remove('leaving'); toast('Did not go through. Try again.'); }
 });
 
