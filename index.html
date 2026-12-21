@@ -246,7 +246,8 @@ function render(data) {
   const evRow = (e) => `<div class="ev ${esc(e.type)}"><span class="who">${esc(names[e.agent] || e.agent)}</span><span class="what">${esc((EV[e.type] ? EV[e.type] + ' ' : '') + e.text)}</span><span class="when">${ago(e.at)}</span></div>`;
   $('crew').innerHTML = (data.crew || []).map((a) => {
     const mine = (data.events || []).filter((e) => e.agent === a.id).slice(0, 6);
-    const line = a.state === 'working' ? (a.doing || 'Working') + '…' : (a.last_summary || 'Standing by');
+    const latest = mine.find((e) => e.type === 'finished' || e.type === 'failed' || e.type === 'handoff');
+    const line = a.state === 'working' ? (a.doing || 'Working') + '…' : (latest ? latest.text : a.last_summary || 'Standing by');
     return `<div class="agent ${a.state === 'working' ? 'working' : ''} ${openAgent === a.id ? 'open-x' : ''}" data-agent="${esc(a.id)}">
       <div class="n"><span class="pulse"></span>${esc(a.name)}</div>
       <div class="d">${esc(line)}</div>
