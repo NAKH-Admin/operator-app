@@ -1,0 +1,6 @@
+People in the Bunker
+- male.glb, female.glb: Quaternius "Universal Base Characters" (Superhero_Male_FullBody, Superhero_Female_FullBody), CC0 1.0.
+  https://quaternius.com/packs/universalbasecharacters.html  (textures downscaled, normal/roughness maps removed)
+- anims.glb: Quaternius "Universal Animation Library" [Standard] (UAL1_Standard), CC0 1.0, trimmed to 9 clips, mannequin mesh removed.
+  https://quaternius.com/packs/universalanimationlibrary.html
+Clothes, hair and skin tones are added in code (app/bunker.html).

@@ -60,6 +60,16 @@
   .r-glow { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%;
     background: radial-gradient(circle, rgba(112,227,240,.75), rgba(112,227,240,0) 70%); filter: blur(8px); opacity: .55; }
   .reactor.active .r-glow { animation: breathe 2.8s ease-in-out infinite; }
+  .reactor { cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  .reactor svg { transition: filter .45s ease; }
+  .reactor.listening svg { filter: hue-rotate(150deg) saturate(1.7) brightness(1.15); }
+  .reactor.listening .r-ticks { animation-duration: 8s; }
+  .reactor.listening .r-seg { animation-duration: 3s; }
+  .reactor.listening .r-glow { opacity: 1; animation: breathe .9s ease-in-out infinite; }
+  .reactor.speaking .r-glow { background: radial-gradient(circle, rgba(227,200,146,.85), rgba(227,200,146,0) 70%); animation: breathe .45s ease-in-out infinite; }
+  .reactor.speaking .r-seg { animation-duration: 10s; }
+  h1.hold { color: var(--cyan); font-weight: 500; font-size: 20px; }
+  h1.hold.has { color: var(--text); }
   .reactor.active .r-cyan { animation: breatheStroke 2.8s ease-in-out infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes breathe { 50% { opacity: 1; transform: scale(1.35); } }
@@ -82,7 +92,27 @@
   .card.leaving { transform: translateX(60px); opacity: 0; }
   .card.listening { box-shadow: 0 0 28px rgba(112,227,240,.22), 0 12px 36px rgba(0,0,0,.45); }
   .meta { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
-  .meta .adot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+  .glyph { --s: 26px; flex: none; width: var(--s); height: var(--s); border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--c);
+    background: radial-gradient(circle, color-mix(in srgb, var(--c) 16%, transparent), color-mix(in srgb, var(--c) 3%, transparent) 70%);
+    box-shadow: inset 0 0 0 .8px color-mix(in srgb, var(--c) 55%, transparent); }
+  .glyph svg { width: 46%; height: 46%; }
+  .glyph.live { box-shadow: inset 0 0 0 1px var(--c), 0 0 10px color-mix(in srgb, var(--c) 60%, transparent);
+    background: radial-gradient(circle, color-mix(in srgb, var(--c) 30%, transparent), color-mix(in srgb, var(--c) 3%, transparent) 70%); }
+  /* Swipe: right = Yes, left = No */
+  .cardwrap { position: relative; margin-bottom: 16px; }
+  .cardwrap .card { margin-bottom: 0; touch-action: pan-y; }
+  .reveal { position: absolute; inset: 0; border-radius: var(--radius); opacity: 0; display: flex; align-items: center; padding: 0 26px;
+    font: 500 10.5px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; }
+  .reveal.yes { justify-content: flex-start; color: var(--yes); background: color-mix(in srgb, var(--yes) calc(10% + 25% * var(--p, 0)), transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--yes) 60%, transparent); }
+  .reveal.no { justify-content: flex-end; color: var(--no); background: color-mix(in srgb, var(--no) calc(10% + 25% * var(--p, 0)), transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--no) 60%, transparent); }
+  .reveal b { display: flex; flex-direction: column; align-items: center; gap: 8px; font-weight: 500; transform: scale(calc(.8 + .3 * var(--p, 0))); }
+  .reveal b i { font-style: normal; font-size: 26px; }
+  .card.dragging { transition: none; }
+  .confirm { position: absolute; inset: 0; z-index: 3; border-radius: var(--radius); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px;
+    background: rgba(11,10,9,.82); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); text-align: center; }
+  .confirm p { margin: 0; font: 600 20px/1.25 -apple-system, "SF Pro Display", system-ui; }
+  .confirm .row2 { display: flex; gap: 8px; width: 100%; }
+  .confirm .pill.cancel { border: .6px solid var(--hair); color: var(--dim); }
   .meta .mono { color: var(--dim); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .more-btn { flex: none; width: 34px; height: 26px; padding: 0; border-radius: 99px; background: rgba(255,255,255,.05); border: .6px solid var(--hair); color: var(--dim); font-size: 15px; line-height: 1; }
   .menu { display: none; gap: 8px; margin: -4px 0 12px; }
@@ -138,7 +168,8 @@
   .reply textarea:focus, .ask textarea:focus { border-color: rgba(227,200,146,.5); }
   .reply button, .ask button[type=submit] { flex: none; width: 46px; height: 46px; border-radius: 50%; background: var(--gold); color: #000; font-size: 18px; padding: 0; }
 
-  .empty { text-align: center; padding: 34px 20px; }
+  .empty { text-align: center; padding: 32px 24px; }
+  .empty .reactor { width: 64px; height: 64px; margin: 0 auto 8px; opacity: .85; }
   .empty b { display: block; font: 600 17px/1.3 -apple-system, "SF Pro Display", system-ui; margin: 8px 0 4px; }
   .empty span { color: var(--dim); font-size: 14px; }
   .row { display: flex; justify-content: space-between; gap: 12px; padding: 11px 2px; border-bottom: .5px solid var(--line); font-size: 14px; }
@@ -176,6 +207,7 @@
   .agent.working { box-shadow: 0 0 22px color-mix(in srgb, var(--c) 22%, transparent), 0 12px 36px rgba(0,0,0,.45); }
   .agent .n { display: flex; align-items: center; gap: 8px; font: 600 16px/1.2 -apple-system, "SF Pro Display", system-ui; }
   .agent .n .badge { margin-left: auto; min-width: 18px; height: 18px; border-radius: 9px; background: var(--gold); color: #000; font: 600 10px/18px var(--mono); text-align: center; padding: 0 5px; }
+  .agent .n .glyph { --s: 30px; margin-right: 2px; }
   .agent .pulse { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.22); flex: none; }
   .agent.working .pulse { background: var(--c); box-shadow: 0 0 6px var(--c); animation: pulse 1.6s infinite; }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c) 60%, transparent); } 70% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
@@ -204,7 +236,7 @@
   .room.show { display: flex; animation: rise .35s cubic-bezier(.2,.8,.2,1); }
   @keyframes rise { from { opacity: 0; transform: translateY(18px); } }
   .room header { padding: calc(env(safe-area-inset-top) + 16px) 20px 12px; display: flex; align-items: center; gap: 12px; border-bottom: .5px solid var(--line); }
-  .room header .rdot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
+  .room header .glyph { --s: 34px; }
   .room header h2 { margin: 0; font: 600 24px/1 -apple-system, "SF Pro Display", system-ui; letter-spacing: -.02em; flex: 1; }
   .room header button { flex: none; width: 40px; height: 40px; padding: 0; border-radius: 50%; border: .6px solid var(--hair); color: var(--dim); font-size: 16px; }
   .room .lane { margin: 0 20px; padding: 10px 0 0; }
@@ -267,7 +299,7 @@
     <div id="dockAsk" class="asker glass">
       <div class="ask-row">
         <button type="button" class="mic big" aria-label="Speak"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 14.5a3.5 3.5 0 0 0 3.5-3.5V5.5a3.5 3.5 0 1 0-7 0V11a3.5 3.5 0 0 0 3.5 3.5Z"/><path d="M18.5 11a.9.9 0 0 0-1.8 0 4.7 4.7 0 0 1-9.4 0 .9.9 0 0 0-1.8 0 6.5 6.5 0 0 0 5.6 6.43V20H9a.9.9 0 0 0 0 1.8h6a.9.9 0 0 0 0-1.8h-2.1v-2.57A6.5 6.5 0 0 0 18.5 11Z"/></svg></button>
-        <div class="ask-label"><b class="al">Talk to Arc</b><span class="mono as">Tap and speak</span></div>
+        <div class="ask-label"><b class="al">Talk to Arc</b><span class="mono as">Tap or hold</span></div>
         <button type="button" class="kbd" aria-label="Type"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2.75" y="6" width="18.5" height="12" rx="2.5"/><path d="M6.5 9.5h.01M10 9.5h.01M13.5 9.5h.01M17 9.5h.01M6.5 12.5h.01M17 12.5h.01M10 12.5h4M8 15h8"/></svg></button>
       </div>
       <div class="voice"><p class="mono vl">Listening</p><p class="vt"></p><div class="vb"><button type="button" class="send">&#8593; Send</button><button type="button" class="redo">&#8634; Redo</button></div></div>
@@ -275,13 +307,13 @@
     </div>
   </div>
   <div id="room" class="room">
-    <header><span class="rdot"></span><h2 id="roomName"></h2><button id="roomClose" aria-label="Close">&#10005;</button></header>
+    <header><span id="roomGlyph"></span><h2 id="roomName"></h2><button id="roomClose" aria-label="Close">&#10005;</button></header>
     <p id="roomLane" class="lane mono"></p>
     <div id="roomBody" class="body"></div>
     <div id="roomAsk" class="asker glass">
       <div class="ask-row">
         <button type="button" class="mic big" aria-label="Speak"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 14.5a3.5 3.5 0 0 0 3.5-3.5V5.5a3.5 3.5 0 1 0-7 0V11a3.5 3.5 0 0 0 3.5 3.5Z"/><path d="M18.5 11a.9.9 0 0 0-1.8 0 4.7 4.7 0 0 1-9.4 0 .9.9 0 0 0-1.8 0 6.5 6.5 0 0 0 5.6 6.43V20H9a.9.9 0 0 0 0 1.8h6a.9.9 0 0 0 0-1.8h-2.1v-2.57A6.5 6.5 0 0 0 18.5 11Z"/></svg></button>
-        <div class="ask-label"><b class="al">Talk</b><span class="mono as">Tap and speak</span></div>
+        <div class="ask-label"><b class="al">Talk</b><span class="mono as">Tap or hold</span></div>
         <button type="button" class="kbd" aria-label="Type"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2.75" y="6" width="18.5" height="12" rx="2.5"/><path d="M6.5 9.5h.01M10 9.5h.01M13.5 9.5h.01M17 9.5h.01M6.5 12.5h.01M17 12.5h.01M10 12.5h4M8 15h8"/></svg></button>
       </div>
       <div class="voice"><p class="mono vl">Listening</p><p class="vt"></p><div class="vb"><button type="button" class="send">&#8593; Send</button><button type="button" class="redo">&#8634; Redo</button></div></div>
@@ -351,9 +383,27 @@ function bodyHtml(c) {
   return c.detail ? `<div class="well detail">${esc(c.detail)}</div>` : '';
 }
 
-const COLORS = { chief: '#C9A96E', money: '#8CD99E', nakh: '#7DA8FA', growth: '#F585B8', kay: '#B394FA', ssk: '#7DE0CC', properties: '#F89E5C', home: '#FAC766', coach: '#70E3F0', systems: '#EDE670', guardian: '#F26B66' };
+const COLORS = { chief: '#C9A96E', money: '#8CD99E', nakh: '#7DA8FA', growth: '#F585B8', kay: '#B394FA', ssk: '#7DE0CC', properties: '#F89E5C', home: '#FAC766', coach: '#70E3F0', systems: '#EDE670', guardian: '#F26B66', mail: '#7FB3FF' };
 const colorOf = (id) => COLORS[id] || '#C9A96E';
-const agentIdByName = (data, name) => ((data.crew || []).find((a) => a.name === name) || {}).id;
+// One emblem per agent, Rams-style: a single filled glyph in a fine ring of the agent's colour.
+const GLYPHS = {
+  chief: '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.6"/>',
+  money: '<path d="M12 2.5v19M16.6 7.2c0-1.8-2-3.1-4.6-3.1S7.4 5.4 7.4 7.3s2 2.7 4.6 3.3 4.7 1.5 4.7 3.5-2.1 3.2-4.7 3.2-4.7-1.3-4.7-3.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  nakh: '<path d="M1.5 9 12 3.8 22.5 9 12 14.2z"/><path d="M6 11.6V16c0 1.7 2.7 3.4 6 3.4s6-1.7 6-3.4v-4.4l-6 3z"/>',
+  growth: '<path d="M3 9.5v5h3.2L14 19V5L6.2 9.5z"/><path d="M17 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  kay: '<path d="M12 2.5C9 6.8 4.8 9.2 4.8 13.3a3.7 3.7 0 0 0 6.3 2.6L10 21h4l-1.1-5.1a3.7 3.7 0 0 0 6.3-2.6c0-4.1-4.2-6.5-7.2-10.8z"/>',
+  ssk: '<path d="M4.5 19.5C4.5 10.5 10.5 4.8 20 4c-.8 9.6-6.4 15.5-15.5 15.5z"/>',
+  properties: '<path d="m13.8 3.2 7 7-2.3 2.3-2.2-2.2-8.6 8.6-2.4-2.4 8.6-8.6-2.4-2.4z"/>',
+  home: '<path d="M12 2.5c1 4.4 5.6 5.4 5.6 11a5.6 5.6 0 0 1-11.2 0c0-3.2 2.1-4.4 2.3-6.7 1.1 1 1.6 2.2 1.7 3.4 1.2-2.4 1.8-4.6 1.6-7.7z"/>',
+  coach: '<path d="M6 2.5v19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7 3.5h11l-2.4 4 2.4 4H7z"/>',
+  systems: '<path d="M13.5 2 4.5 13.5h6.5L10 22l9-11.5h-6.5z"/>',
+  guardian: '<path d="M12 2 20.5 5.2v6.2c0 5.2-3.7 9.3-8.5 10.6-4.8-1.3-8.5-5.4-8.5-10.6V5.2z"/>',
+  mail: '<path d="M2.5 15.5c4.6-.9 8-4.4 10.2-10 1.3 3.2.4 6.6-2.1 8.9 3.3-1.2 6.7-1.2 10 .2-3.2 2.5-7.6 3.7-12 3.4-2.4-.2-4.6-1-6.1-2.5z"/>',
+};
+const glyph = (id, size, live) => `<span class="glyph ${live ? 'live' : ''}" style="--c:${colorOf(id)};${size ? `--s:${size}px` : ''}"><svg viewBox="0 0 24 24" fill="currentColor">${GLYPHS[id] || GLYPHS.chief}</svg></span>`;
+
+const NAME_IDS = { Arc: 'chief', Mint: 'money', Dean: 'nakh', Reach: 'growth', Ace: 'kay', Sage: 'ssk', Ridge: 'properties', Hearth: 'home', Caddie: 'coach', Volt: 'systems', Ward: 'guardian', Hermes: 'mail' };
+const agentIdByName = (data, name) => ((data.crew || []).find((a) => a.name === name) || {}).id || NAME_IDS[name];
 
 // The living reactor: hairline ring, 60 ticks (slow), 10 segments (counter), cyan ring and a breathing core.
 function reactorSVG() {
@@ -376,8 +426,8 @@ function cardHtml(c, data) {
   const aid = agentIdByName(data, c.agent) || 'chief';
   const meta = [c.agent, c.vault, KIND[c.kind] || c.kind].filter(Boolean).map(esc).join('&nbsp;&nbsp;·&nbsp;&nbsp;');
   const q = c.kind === 'question';
-  return `<article class="card glass" id="c-${esc(c.id)}" data-id="${esc(c.id)}" data-kind="${esc(c.kind)}">
-    <div class="meta"><span class="adot" style="background:${colorOf(aid)};box-shadow:0 0 6px ${colorOf(aid)}"></span><span class="mono">${meta}</span>${q ? '' : '<button class="more-btn" aria-label="More">&middot;&middot;&middot;</button>'}</div>
+  return `<div class="cardwrap" id="w-${esc(c.id)}"><div class="reveal"></div><article class="card glass" id="c-${esc(c.id)}" data-id="${esc(c.id)}" data-kind="${esc(c.kind)}">
+    <div class="meta">${glyph(aid, 26)}<span class="mono">${meta}</span>${q ? '' : '<button class="more-btn" aria-label="More">&middot;&middot;&middot;</button>'}</div>
     ${q ? '' : `<div class="menu"><button data-id="${esc(c.id)}" data-a="later">Later</button>${c.kind === 'payment' ? '' : `<button data-id="${esc(c.id)}" data-a="decide">You decide</button>`}</div>`}
     <p class="title">${esc(c.title)}</p>
     ${c.why ? `<p class="why">${esc(c.why)}</p>` : ''}
@@ -391,7 +441,7 @@ function cardHtml(c, data) {
     </div>
     <div class="voice"><p class="mono vl">Listening</p><p class="vt"></p><div class="vb"><button type="button" class="send">&#8593; Send</button><button type="button" class="redo">&#8634; Redo</button></div></div>
     <form class="reply" data-id="${esc(c.id)}"><textarea rows="1" placeholder="${q ? 'Type your answer' : 'Tell me what to do'}"></textarea><button aria-label="Send">&#8593;</button></form>
-  </article>`;
+  </article></div>`;
 }
 
 function render(data) {
@@ -408,12 +458,12 @@ function render(data) {
   $('reactor').classList.toggle('active', working > 0);
   $('stopLabel').textContent = killed ? 'Resume' : 'Hold to stop';
   $('stop').classList.toggle('killed', killed);
-  $('greeting').textContent = greet(data.cards.length);
+  if (!holdState.on) $('greeting').textContent = greet(data.cards.length);
   $('needsHead').textContent = data.cards.length ? `Needs you · ${data.cards.length}` : 'Needs you';
   $('crewHead').textContent = `The Crew · ${(data.crew || []).length}`;
 
   if (!busy) $('cards').innerHTML = data.cards.length ? data.cards.map((c) => cardHtml(c, data)).join('')
-    : `<div class="empty glass"><span style="color:var(--gold);font-size:22px">&#10003;</span><b>All clear</b><span>Go live your life. I'll tap you if something comes up.</span></div>`;
+    : `<div class="empty glass"><div class="reactor">${reactorSVG()}</div><b>All clear</b><span>Nothing needs you. Go live your life.</span></div>`;
 
   const EV = { started: 'started', finished: '', failed: 'failed:', card: 'card for you:', claimed: 'claimed', duplicate: '', handoff: 'handed off', note: '' };
   const names = Object.fromEntries((data.crew || []).map((a) => [a.id, a.name]));
@@ -424,7 +474,7 @@ function render(data) {
     const line = a.state === 'working' ? (a.doing || 'Working') + '…' : (latest ? latest.text : a.last_summary || 'Standing by');
     const openJobs = (data.jobs || []).filter((j) => j.agent === a.id && (j.status === 'open' || j.status === 'waiting')).length;
     return `<div class="agent glass ${a.state === 'working' ? 'working' : ''}" data-agent="${esc(a.id)}" style="--c:${colorOf(a.id)}">
-      <div class="n"><span class="pulse"></span>${esc(a.name)}${a.open_cards ? `<span class="badge">${a.open_cards}</span>` : ''}</div>
+      <div class="n">${glyph(a.id, 30, a.state === 'working')}${esc(a.name)}${a.state === 'working' ? '<span class="pulse"></span>' : ''}${a.open_cards ? `<span class="badge">${a.open_cards}</span>` : ''}</div>
       <div class="ln">${esc(a.lane || '')}</div>
       <div class="d">${esc(line)}</div>
       <div class="f">${openJobs ? `<span class="jobs-n">${openJobs} ${openJobs === 1 ? 'job' : 'jobs'}</span> · ` : ''}${a.done_today || 0} today${a.last_run ? ' · ' + ago(a.last_run) : ''}</div>
@@ -459,10 +509,11 @@ function demoData() {
       ['chief', 'Arc', 'Front door', 'working', 'Hourly check of your mail', 0, 14], ['money', 'Mint', 'Money', 'working', 'Matching receipts', 1, 6],
       ['nakh', 'Dean', 'NAKH', 'idle', null, 1, 4], ['growth', 'Reach', 'Marketing', 'idle', null, 0, 1], ['kay', 'Ace', 'KAY', 'idle', null, 0, 2],
       ['ssk', 'Sage', 'SSK and ARMTA', 'idle', null, 0, 0], ['properties', 'Ridge', 'Properties', 'idle', null, 0, 1], ['home', 'Hearth', 'Home', 'working', 'Tracking two deliveries', 1, 3],
-      ['coach', 'Caddie', 'Coach and golf', 'idle', null, 0, 1], ['systems', 'Volt', 'Systems', 'idle', null, 0, 2], ['guardian', 'Ward', 'Guardian', 'idle', null, 0, 5],
+      ['coach', 'Caddie', 'Coach and golf', 'idle', null, 0, 1], ['systems', 'Volt', 'Systems', 'idle', null, 0, 2], ['mail', 'Hermes', 'Mail', 'working', 'Sorting 14 new emails', 0, 41], ['guardian', 'Ward', 'Guardian', 'idle', null, 0, 5],
     ].map(([id, name, lane, st, doing, oc, dt]) => ({ id, name, lane, state: st, doing, open_cards: oc, done_today: dt, last_summary: { nakh: 'Drafted a reply to Carly', growth: 'Omar posted 3 reels this week', kay: 'Amour Events: work since last invoice', properties: 'TIPP payment confirmed', coach: 'Tomorrow looks fine', systems: 'Backup ran at 3:17', guardian: 'Sweep: nothing dropped' }[id] })),
     events: [
       { id: 'e1', at: t(4), agent: 'money', type: 'finished', text: 'Filed 3 receipts to Institute ATB' },
+      { id: 'e1b', at: t(8), agent: 'mail', type: 'finished', text: 'Archived 22 newsletters, 3 to you' },
       { id: 'e2', at: t(11), agent: 'nakh', type: 'handoff', text: 'a payment question to Mint' },
       { id: 'e3', at: t(18), agent: 'guardian', type: 'finished', text: 'Sweep: nothing dropped' },
       { id: 'e4', at: t(36), agent: 'home', type: 'finished', text: 'Amazon parcel out for delivery' },
@@ -473,6 +524,7 @@ function demoData() {
   };
 }
 let state = null;
+const holdState = { on: false };
 let openAgent = null;
 
 // An agent's room: chat with that one agent, see its jobs and what it's been doing.
@@ -482,6 +534,7 @@ function renderRoom(data, evRow) {
   $('roomName').textContent = a.name;
   $('roomLane').textContent = a.lane;
   $('room').style.setProperty('--c', colorOf(a.id));
+  $('roomGlyph').innerHTML = glyph(a.id, 34, a.state === 'working');
   $('roomText').placeholder = `Message ${a.name}`;
   $('roomAsk').querySelector('.al').textContent = `Talk to ${a.name}`;
   const jobs = (data.jobs || []).filter((j) => j.agent === a.id);
@@ -526,7 +579,7 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 function voiceFor(root, onSend, fallback) {
   if (root._voice) return root._voice;
   const panel = root.querySelector('.voice'), vt = panel.querySelector('.vt'), vl = panel.querySelector('.vl');
-  let rec = null, text = '', quiet = null;
+  let rec = null, text = '', quiet = null, sendOnEnd = false;
   const show = () => {
     panel.classList.add('show');
     panel.classList.toggle('has', !!text.trim());
@@ -536,7 +589,8 @@ function voiceFor(root, onSend, fallback) {
   };
   const stop = () => { clearTimeout(quiet); if (rec) { try { rec.stop(); } catch {} } };
   const arm = (ms) => { clearTimeout(quiet); quiet = setTimeout(stop, ms); };
-  const finish = () => { root.classList.remove('listening'); panel.classList.add('done'); rec = null; show(); };
+  const finish = () => { root.classList.remove('listening'); panel.classList.add('done'); rec = null; show();
+    if (sendOnEnd) { sendOnEnd = false; const t = text.trim(); if (t) { v.reset(); onSend(t); } } };
   const start = () => {
     if (!SR) { fallback(); toast('Tap the mic on your keyboard'); return; }
     text = ''; panel.classList.remove('done');
@@ -549,6 +603,8 @@ function voiceFor(root, onSend, fallback) {
   };
   const v = {
     toggle() { rec ? stop() : start(); },
+    holdStart() { if (!rec) start(); },
+    holdEnd() { sendOnEnd = true; stop(); },
     reset() { stop(); text = ''; root.classList.remove('listening'); panel.classList.remove('show', 'done', 'has'); },
   };
   panel.querySelector('.redo').addEventListener('click', () => start());
@@ -579,6 +635,7 @@ $('cards').addEventListener('click', (e) => {
     return;
   }
   if (e.target.closest('.mic')) {
+    if (card._held) { card._held = false; return; }
     form.classList.remove('show'); card.querySelector('.b-type').classList.remove('on');
     voiceFor(card, (t) => answerCard(id, 'reply', t), openType).toggle(); return;
   }
@@ -604,7 +661,8 @@ function wireAsker(rootId, formId, textId, send) {
   const root = $(rootId), form = $(formId), ta = $(textId), kbd = root.querySelector('.kbd');
   const openType = () => { form.classList.add('show'); kbd.classList.add('on'); ta.focus(); };
   const voice = voiceFor(root, (t) => send(t), openType);
-  root.querySelector('.mic').addEventListener('click', () => { form.classList.remove('show'); kbd.classList.remove('on'); voice.toggle(); });
+  root.querySelector('.mic').addEventListener('click', () => { if (root._held) { root._held = false; return; } form.classList.remove('show'); kbd.classList.remove('on'); voice.toggle(); });
+  holdable(root.querySelector('.mic'), () => { root._held = true; form.classList.remove('show'); kbd.classList.remove('on'); voice.holdStart(); }, () => voice.holdEnd());
   root.querySelector('.ask-label').addEventListener('click', () => { form.classList.remove('show'); kbd.classList.remove('on'); voice.toggle(); });
   kbd.addEventListener('click', () => { voice.reset(); if (form.classList.contains('show')) { form.classList.remove('show'); kbd.classList.remove('on'); ta.blur(); } else openType(); });
   ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px'; });
@@ -628,6 +686,146 @@ const roomVoice = wireAsker('roomAsk', 'roomForm', 'roomText', async (text, undo
   try { await rpc('op_app_ask', { p_text: text, p_agent: openAgent }); renderRoom.justOpened = true; refresh(); setTimeout(refresh, 5000); }
   catch { if (undo) undo(); toast('Did not send. Try again.'); }
 });
+
+
+// Press-and-hold helper: after ~0.3 s of holding, start; on release, end. A quick tap stays a normal click.
+function holdable(el, onStart, onEnd, onTap) {
+  let t = null, held = false;
+  el.addEventListener('pointerdown', (e) => {
+    held = false; clearTimeout(t);
+    t = setTimeout(() => { held = true; if (navigator.vibrate) navigator.vibrate(12); onStart(); }, 320);
+  });
+  const up = (e) => { clearTimeout(t); if (held) { held = false; onEnd(); } else if (onTap && e.type === 'pointerup') onTap(); };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', () => { clearTimeout(t); if (held) { held = false; onEnd(); } });
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+// Mics on cards: hold to talk, release to send as the reply.
+$('cards').addEventListener('pointerdown', (e) => {
+  const mic = e.target.closest('.mic'); if (!mic || mic._wired) return;
+  mic._wired = true;
+  const card = mic.closest('.card'), id = card.dataset.id;
+  const form = card.querySelector('form.reply');
+  const v = voiceFor(card, (t) => answerCard(id, 'reply', t), () => { form.classList.add('show'); form.querySelector('textarea').focus(); });
+  holdable(mic, () => { card._held = true; v.holdStart(); }, () => v.holdEnd());
+  mic.dispatchEvent(new PointerEvent('pointerdown', e));
+}, true);
+
+// The reactor: tap to hear the brief, hold to talk to Arc (rings spin up and glow cyan), release to send.
+const reactorEl = $('reactor');
+function spokenBrief(d) {
+  const h = new Date().getHours();
+  const parts = [h < 12 ? 'Good morning.' : h < 17 ? 'Good afternoon.' : 'Good evening.'];
+  const cards = d?.cards || [];
+  if (!cards.length) parts.push('Nothing needs you right now.');
+  else {
+    parts.push(cards.length === 1 ? 'One thing needs you.' : `${cards.length} things need you.`);
+    cards.slice(0, 3).forEach((c) => parts.push(c.kind === 'question' ? `${c.agent || 'Arc'} wants to know: ${c.title}` : `${c.agent || 'Arc'}: ${c.title}.`));
+    if (cards.length > 3) parts.push(`And ${cards.length - 3} more.`);
+  }
+  const w = (d?.crew || []).filter((a) => a.state === 'working');
+  if (w.length) parts.push(w.length === 1 ? `${w[0].name} is working on something.` : `${w.length} of the crew are working.`);
+  return parts.join(' ');
+}
+function calmVoice() {
+  const vs = (window.speechSynthesis?.getVoices() || []).filter((v) => v.lang.startsWith('en'));
+  const score = (v) => (/premium|enhanced|natural/i.test(v.name) ? 0 : 10) + ({ 'en-CA': 0, 'en-US': 1, 'en-GB': 2 }[v.lang] ?? 3);
+  return vs.sort((a, b) => score(a) - score(b))[0] || null;
+}
+function toggleBrief() {
+  const ss = window.speechSynthesis; if (!ss) { toast('Voice not available here'); return; }
+  if (ss.speaking) { ss.cancel(); reactorEl.classList.remove('speaking'); return; }
+  const u = new SpeechSynthesisUtterance(spokenBrief(state));
+  const v = calmVoice(); if (v) u.voice = v;
+  u.rate = 0.95; u.pitch = 0.96;
+  u.onend = u.onerror = () => { reactorEl.classList.remove('speaking'); $('working').textContent = $('working').dataset.was || $('working').textContent; };
+  reactorEl.classList.add('speaking');
+  ss.speak(u);
+}
+let holdRec = null, holdText = '';
+function holdStart() {
+  window.speechSynthesis?.cancel(); reactorEl.classList.remove('speaking');
+  if (!SR) { toast('Voice typing is not available in this browser'); return; }
+  holdState.on = true; holdText = '';
+  reactorEl.classList.add('listening');
+  const h = $('greeting'); h.classList.add('hold'); h.classList.remove('has'); h.textContent = 'Listening… let go to send';
+  holdRec = new SR(); holdRec.lang = 'en-CA'; holdRec.interimResults = true; holdRec.continuous = true;
+  holdRec.onresult = (e) => { holdText = Array.from(e.results).map((r) => r[0].transcript).join(' '); h.textContent = holdText; h.classList.add('has'); };
+  holdRec.onerror = () => {};
+  holdRec.onend = async () => {
+    reactorEl.classList.remove('listening'); holdRec = null;
+    const t = holdText.trim();
+    setTimeout(() => { holdState.on = false; h.classList.remove('hold', 'has'); h.textContent = greet((state?.cards || []).length); }, t ? 900 : 0);
+    if (!t) return;
+    if (navigator.vibrate) navigator.vibrate(10);
+    if (DEMO) { toast('Sent'); return; }
+    try { await rpc('op_app_ask', { p_text: t }); toast('Sent'); refresh(); setTimeout(refresh, 5000); } catch { toast('Did not send. Try again.'); }
+  };
+  try { holdRec.start(); } catch { holdState.on = false; reactorEl.classList.remove('listening'); }
+}
+function holdEnd() { if (holdRec) { try { holdRec.stop(); } catch {} } }
+holdable(reactorEl, holdStart, holdEnd, toggleBrief);
+reactorEl.setAttribute('role', 'button');
+reactorEl.setAttribute('aria-label', 'Tap to hear your brief. Hold to talk to Arc.');
+window.speechSynthesis?.getVoices();
+
+// Swipe cards: right = Yes, left = No. A tick at the threshold. Payment cards ask to confirm.
+(() => {
+  const TH = 110;
+  let card = null, wrap = null, rev = null, x0 = 0, y0 = 0, dx = 0, armed = 0, active = false, pid = null;
+  $('cards').addEventListener('pointerdown', (e) => {
+    const c = e.target.closest('.card');
+    if (!c || e.target.closest('button, textarea, input, a, .confirm')) return;
+    card = c; wrap = c.parentElement; rev = wrap.querySelector('.reveal'); x0 = e.clientX; y0 = e.clientY; dx = 0; armed = 0; active = false; pid = e.pointerId;
+  });
+  $('cards').addEventListener('pointermove', (e) => {
+    if (!card || e.pointerId !== pid) return;
+    const mx = e.clientX - x0, my = e.clientY - y0;
+    if (!active) { if (Math.abs(mx) > 14 && Math.abs(mx) > Math.abs(my) * 1.4) { active = true; card.classList.add('dragging'); try { card.setPointerCapture(pid); } catch {} } else if (Math.abs(my) > 14) { card = null; return; } else return; }
+    dx = mx;
+    card.style.transform = `translateX(${dx}px) rotate(${dx / 40}deg)`;
+    const p = Math.min(1, Math.abs(dx) / TH);
+    rev.className = 'reveal ' + (dx > 0 ? 'yes' : 'no');
+    const q = card.dataset.kind === 'question';
+    rev.innerHTML = `<b><i>${dx > 0 ? '&#10003;' : '&#10005;'}</i>${dx > 0 ? (q ? 'Yes' : 'Yes, do it') : 'No'}</b>`;
+    rev.style.opacity = dx === 0 ? 0 : 1; rev.style.setProperty('--p', p);
+    const now = dx > TH ? 1 : dx < -TH ? -1 : 0;
+    if (now !== armed) { armed = now; if (now && navigator.vibrate) navigator.vibrate(8); }
+  });
+  const end = (e) => {
+    if (!card) return;
+    const c = card, r = rev, a = armed; card = null;
+    if (!active) return;
+    c.classList.remove('dragging');
+    const back = () => { c.style.transform = ''; r.style.opacity = 0; };
+    if (!a) { back(); return; }
+    const id = c.dataset.id, q = c.dataset.kind === 'question', ans = a > 0 ? 'yes' : 'no';
+    if (c.dataset.kind === 'payment') {
+      back();
+      const box = document.createElement('div'); box.className = 'confirm';
+      box.innerHTML = `<span class="mono" style="color:var(--gold)">Payment</span><p>${ans === 'yes' ? 'Approve this payment?' : 'Decline this payment?'}</p><div class="row2"><button class="pill cancel">Cancel</button><button class="pill ${ans === 'yes' ? 'yes' : 'no'}" style="${ans === 'no' ? 'background:var(--no);color:#000' : ''}">${ans === 'yes' ? 'Approve' : 'Decline'}</button></div>`;
+      box.querySelector('.cancel').onclick = (ev) => { ev.stopPropagation(); box.remove(); };
+      box.querySelector('.pill:not(.cancel)').onclick = (ev) => { ev.stopPropagation(); box.remove(); answerCard(id, ans); };
+      c.appendChild(box);
+      return;
+    }
+    c.style.transition = 'transform .22s ease-in, opacity .22s ease-in';
+    c.style.transform = `translateX(${a * 600}px) rotate(${a * 12}deg)`; c.style.opacity = 0;
+    if (navigator.vibrate) navigator.vibrate([8, 30, 8]);
+    setTimeout(() => { if (q) answerCard(id, 'reply', ans === 'yes' ? 'Yes' : 'No'); else { const ed = c.querySelector('.edit'); answerCard(id, ans, null, ed && ans === 'yes' && ed.value !== ed.dataset.orig ? ed.value : null); } }, 200);
+  };
+  $('cards').addEventListener('pointerup', end);
+  $('cards').addEventListener('pointercancel', end);
+  // demo: show a card mid-swipe for screenshots (#demo&swipe)
+  if (DEMO && hash.has('swipe')) setTimeout(() => {
+    const c = document.querySelector('.card[data-kind="question"]'); if (!c) return;
+    const r = c.parentElement.querySelector('.reveal');
+    c.style.transform = 'translateX(128px) rotate(3.2deg)'; r.className = 'reveal yes'; r.style.opacity = 1; r.style.setProperty('--p', 1);
+    r.innerHTML = '<b><i>&#10003;</i>Yes</b>';
+
+  }, 300);
+})();
 
 // Kill switch: hold 1.2 seconds to stop, tap to resume.
 let holdTimer = null;
