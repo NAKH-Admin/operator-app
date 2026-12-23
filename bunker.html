@@ -44,7 +44,9 @@
   #panel a { display: block; margin-top: 12px; text-align: center; padding: 10px; border-radius: 12px; background: #d8b46a; color: #0a0a0c; text-decoration: none; font-weight: 600; font-size: 14px; }
   #pclose { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(255,255,255,.08); color: #ddd; cursor: pointer; }
   #gate { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; color: #a9a7a1; text-align: center; padding: 30px; z-index: 9; background: #0b0c10; }
-  #load { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #a9a7a1; z-index: 8; background: #0b0c10; transition: opacity .6s; }
+  #load { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 18px); transform: translateX(-50%); z-index: 8; pointer-events: none; transition: opacity .6s;
+    font: 12px -apple-system, sans-serif; color: #cfcdc7; background: rgba(14,16,22,.62); border: 1px solid rgba(255,255,255,.1); padding: 7px 14px; border-radius: 99px; backdrop-filter: blur(10px); }
+  #load i { display: block; height: 2px; margin-top: 5px; border-radius: 2px; background: #d8b46a; width: 0; transition: width .3s; }
 </style>
 <script type="importmap">
 { "imports": {
@@ -58,7 +60,7 @@
 <div id="top"><span id="dot" class="dot"></span><h1>The Bunker</h1><span id="sub" class="s">Opening up</span><a href="./">Arc</a><button id="tour">Tour</button></div>
 <div id="feed"></div>
 <div id="panel"><button id="pclose" aria-label="Close">&#10005;</button><div id="pbody"></div><a id="parc" href="./">Open in Arc</a></div>
-<div id="load">Opening the Bunker…</div>
+<div id="load"><span>Bringing in the Crew…</span><i></i></div>
 <div id="gate">Open Arc on this device once to pair it, then come back here.</div>
 <script type="module">
 import * as THREE from 'three';
@@ -67,10 +69,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { buildHQ } from './hq.js';
 
 const CONFIG = { supabaseUrl: 'https://iptujnpsapezqyetredr.supabase.co', publishableKey: 'sb_publishable_f5HbvKgYe9P6sp2QAEuL7w_xQO7VN4K' };
@@ -117,20 +123,25 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true });
 const SMALL = Math.min(innerWidth, innerHeight) < 700;
 // #q=high | low: high is the default on desktops, low on phones
-const Q = ['high', 'low'].includes(hash.get('q')) ? hash.get('q') : (SMALL ? 'low' : 'high');
-renderer.setPixelRatio(Math.min(devicePixelRatio, Q === 'high' ? 2 : 1.25));
+const Q = ['ultra', 'high', 'low'].includes(hash.get('q')) ? hash.get('q') : (SMALL ? 'low' : 'high');
+const DPR_MAX = Q === 'low' ? 1.25 : 1.5;
+renderer.setPixelRatio(Math.min(devicePixelRatio, DPR_MAX));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;   // the room's shadows are drawn once (and when furniture arrives); people and dogs get soft contact shadows
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+if (hash.has('perf')) window.__B = { renderer, THREE };
 const labels = new CSS2DRenderer();
 labels.setSize(innerWidth, innerHeight);
 Object.assign(labels.domElement.style, { position: 'fixed', inset: '0' });
 document.body.appendChild(labels.domElement);
 
 const scene = new THREE.Scene();
+if (window.__B) window.__B.scene = scene;
+if (window.__B) window.__B.cam = () => [camera.position.toArray().map((x) => +x.toFixed(2)), controls ? controls.target.toArray().map((x) => +x.toFixed(2)) : null];
 scene.background = new THREE.Color('#0b0c10');
 scene.fog = new THREE.Fog('#0b0c10', 45, 90);
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -148,7 +159,7 @@ controls.autoRotate = true;
 controls.autoRotateSpeed = 0.25;
 // #cam=x,y,z,tx,ty,tz: a fixed camera (for screenshots and wall displays)
 // hero shots: #cam=hero1 the Reactor court, hero2 inside Mint's office, hero3 the lounge and bar, hero4 the window wall at dusk
-const HEROES = { hero1: [-7.5, 1.75, 9.5, 0, 1.7, -0.6], hero2: [-17.7, 1.7, -10.45, -13.7, 1.25, -14.6], hero3: [12.2, 1.8, 2.6, 20, 1.1, 10], hero4: [12.4, 1.85, 0.4, 24, 2.9, 8.5] };
+const HEROES = { hero1: [-7.5, 1.75, 9.5, 0, 1.7, -0.6], hero2: [-17.7, 1.7, -10.45, -13.7, 1.25, -14.6], hero3: [12.2, 1.8, 2.6, 20, 1.1, 10], hero4: [12.4, 1.85, 0.4, 24, 2.9, 8.5], mailroom: [-14.6, 1.8, 10.6, -22.6, 1.25, 13.4], overview: [0, 24, 34, 0, 0, -1] };
 if (HQ) { controls.minDistance = 0.5; controls.maxPolarAngle = Math.PI * 0.62; }
 if (HEROES[hash.get('cam')]) { const v = HEROES[hash.get('cam')]; camera.position.set(v[0], v[1], v[2]); controls.target.set(v[3], v[4], v[5]); controls.autoRotate = false; controls.minDistance = 0.5; }
 else if (hash.get('cam') === 'office') { camera.position.set(-15.6, 3.4, -6.2); controls.target.set(-15.6, 1.1, -13); controls.autoRotate = false; }
@@ -172,7 +183,7 @@ sun.shadow.bias = -0.0004;
 scene.add(sun);
 const key = new THREE.DirectionalLight(T.key[0], T.key[1]);
 key.position.set(10, 22, 18); scene.add(key);
-function lamp(x, z, color = '#ffd8a8', i = 6, dist = 10, y = 2.8) { const l = new THREE.PointLight(color, i * T.lamp, dist, 1.7); l.position.set(x, y, z); scene.add(l); return l; }
+function lamp(x, z, color = '#ffd8a8', i = 6, dist = 10, y = 2.8) { const l = new THREE.PointLight(color, i * T.lamp, dist, 1.7); l.position.set(x, y, z); if (HQ) l.visible = false; scene.add(l); return l; }
 
 // ---------- materials ----------
 const M = (color, rough = 0.8, metal = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra });
@@ -203,6 +214,7 @@ function chair(g, rot = 0, m = mat.leather) {
   cyl(0.28, 0.03, mat.steel, 0, 0.03, 0, p, 5);
 }
 const deferred = [];
+const HOB_AT = {};   // the room code can move shared hobby spots (zen garden, patio) to fit its layout: { zen: [x, z], patio: [x, z] }
 function sofa(x, z, rot, m = mat.fabric2) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
   if (HQ) { deferred.push(['sofa', g, m]); return g; }
@@ -264,19 +276,19 @@ if (!HQ) for (let x = -W / 2 + 4; x < W / 2; x += 4) box(0.12, H, 0.2, mat.trim,
 
 // ---------- Arc: the command desk under the Reactor ----------
 const R = { x: 0, z: 0 };
-{ const ring = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.42, 20, 64, Math.PI * 1.35), mat.counter); ring.rotation.x = -Math.PI / 2; ring.rotation.z = Math.PI * 0.82; ring.position.set(0, HQ ? 0.5 : 0.95, 0.2); ring.scale.z = HQ ? 1.1 : 2.2; ring.castShadow = true; scene.add(ring); }
-{ const top = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.5, 4, 64, Math.PI * 1.35), mat.marble); top.rotation.x = -Math.PI / 2; top.rotation.z = Math.PI * 0.82; top.position.set(0, 1.0, 0.2); top.scale.z = 0.08; scene.add(top); }
+if (!HQ) { const ring = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.42, 20, 64, Math.PI * 1.35), mat.counter); ring.rotation.x = -Math.PI / 2; ring.rotation.z = Math.PI * 0.82; ring.position.set(0, HQ ? 0.5 : 0.95, 0.2); ring.scale.z = HQ ? 1.1 : 2.2; ring.castShadow = true; scene.add(ring); }
+if (!HQ) { const top = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.5, 4, 64, Math.PI * 1.35), mat.marble); top.rotation.x = -Math.PI / 2; top.rotation.z = Math.PI * 0.82; top.position.set(0, 1.0, 0.2); top.scale.z = 0.08; scene.add(top); }
 strip(0.01, 0.01, '#000', 0, 0);
 // holographic table + the Reactor hologram above it
-cyl(1.1, 0.9, mat.black, 0, 0.45, -0.3, scene, 48);
-const holoMat = new THREE.MeshBasicMaterial({ color: T.holo, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
+if (!HQ) cyl(1.1, 0.9, mat.black, 0, 0.45, -0.3, scene, 48);   // the HQ builds its own crafted desk and table (hq.js)
+const holoMat = new THREE.MeshBasicMaterial({ color: T.holo, transparent: true, opacity: HQ ? 0.75 : 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
 const holo = new THREE.Group(); holo.position.set(0, 2.1, -0.3); scene.add(holo);
 const reactor = new THREE.Group(); holo.add(reactor);
 reactor.add(new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.05, 12, 80), holoMat));
 reactor.add(new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.03, 12, 80), holoMat));
 for (let i = 0; i < 10; i++) { const seg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.03), holoMat); const a = i / 10 * Math.PI * 2; seg.position.set(Math.cos(a) * 0.62, Math.sin(a) * 0.62, 0); seg.rotation.z = a; reactor.add(seg); }
-const core = new THREE.Mesh(new THREE.SphereGeometry(0.2, 24, 16), new THREE.MeshBasicMaterial({ color: T.core })); reactor.add(core);
-const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 1.2, 48, 1, true), new THREE.MeshBasicMaterial({ color: T.holo, transparent: true, opacity: STYLE === 'rams' ? 0.03 : 0.08, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+const core = new THREE.Mesh(new THREE.SphereGeometry(0.2, 24, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(T.core).multiplyScalar(HQ ? 3 : 1) })); reactor.add(core);
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 1.2, 48, 1, true), new THREE.MeshBasicMaterial({ color: T.holo, transparent: true, opacity: STYLE === 'rams' ? 0.03 : HQ ? 0.035 : 0.08, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
 beam.position.set(0, 1.5, -0.3); scene.add(beam);
 const reactorLight = lamp(0, -0.3, T.holo, STYLE === 'prairie' ? 22 : 9, 9, 2.2);
 const sign = reactor; // spun in the loop
@@ -521,24 +533,29 @@ if (STYLE === 'prairie') {
 }
 
 let hqUpdate = null;
-if (HQ) hqUpdate = buildHQ({ scene, renderer, mat, box, cyl, lamp, M, OFFICES, CREW, OW, OD, W, D, BR, K, L, Q, deferred, bookshelf, art, sun, roomLabel, H });
+if (HQ) hqUpdate = buildHQ({ scene, renderer, mat, box, cyl, lamp, M, OFFICES, CREW, OW, OD, W, D, BR, K, L, Q, deferred, bookshelf, art, sun, roomLabel, H, monitors, HOB_AT, camera });
 
 // ---------- click an agent or their office: a glass panel with what they're doing ----------
 const pickables = [];
 for (const o of OFFICES) { const m = scene.children.find((c) => c.isMesh && Math.abs(c.position.x - o.x) < 0.01 && Math.abs(c.position.z - o.z) < 0.01 && c.position.y < 0.02); if (m) { m.userData.agent = o.id; pickables.push(m); } }
+const FROZEN = HQ && hqUpdate.freeze ? hqUpdate.freeze([...pickables, ...Object.values(monitors).flat(), ...Object.values(wallScreens), holo, beam]) : null;
+if (window.__B) window.__B.frozen1 = FROZEN;
 
 // ---------- bloom: screens, strips and the Reactor glow ----------
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio(), { type: THREE.HalfFloatType, samples: Q === 'high' ? 4 : 0 }));
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio(), { type: THREE.HalfFloatType, samples: hash.has('aa') ? Number(hash.get('aa')) : Q === 'ultra' ? 4 : 0 }));
 composer.addPass(new RenderPass(scene, camera));
-if (HQ && Q === 'high') import('three/addons/postprocessing/GTAOPass.js').then(({ GTAOPass }) => {
+if (HQ && Q === 'ultra') import('three/addons/postprocessing/GTAOPass.js').then(({ GTAOPass }) => {
   const ao = new GTAOPass(scene, camera, innerWidth, innerHeight);
   ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1.2, scale: 1.1, samples: 16 });
   ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
   ao.blendIntensity = 0.85;
   composer.insertPass(ao, 1);
 }).catch(() => {});
-composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), T.bloom, 0.45, HQ ? 1.05 : 0.9));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), HQ ? 0.38 : T.bloom, HQ ? 0.5 : 0.45, HQ ? 1.8 : 0.9); composer.addPass(bloom);   // HQ: only real light sources (screens, Reactor, fire, neon) cross the threshold; lit fur and walls don't
 composer.addPass(new OutputPass());
+// MSAA costs more than everything else on the GPU here; FXAA after tone mapping is nearly free and keeps edges clean
+const fxaa = new ShaderPass(FXAAShader); const setFxaa = () => fxaa.material.uniforms.resolution.value.set(1 / (innerWidth * renderer.getPixelRatio()), 1 / (innerHeight * renderer.getPixelRatio()));
+if (Q !== 'ultra' && !hash.has('aa')) { setFxaa(); composer.addPass(fxaa); addEventListener('resize', setFxaa); }
 addEventListener('resize', () => composer.setSize(innerWidth, innerHeight));
 
 // ---------- the Crew ----------
@@ -895,12 +912,14 @@ function addHobbySpots() {
     box(0.9, 0.7, 0.55, M('#2a2d33', 0.5, 0.4), 0, 0.35, -0.75, g);
     for (let i = 0; i < 12; i++) { const s = box(0.16, 0.05, 0.07, cash, -0.3 + (i % 4) * 0.2, 0.73 + Math.floor(i / 4) * 0.055, -0.75 + ((i * 7) % 3 - 1) * 0.12, g); box(0.03, 0.052, 0.072, band, s.position.x, s.position.y, s.position.z, g, false); }
     const bills = [], billGeo = new THREE.PlaneGeometry(0.16, 0.07), billMat = new THREE.MeshStandardMaterial({ color: '#86b276', roughness: 0.8, side: THREE.DoubleSide, transparent: true, opacity: 0 });
-    for (let i = 0; i < 70; i++) { const b = new THREE.Mesh(billGeo, billMat); b.userData = { ph: Math.random(), sp: 0.25 + Math.random() * 0.25, a: Math.random() * 6.3, r: 0.2 + Math.random() * 1.3, spin: (Math.random() - 0.5) * 8 }; g.add(b); bills.push(b); }
+    const billIM = new THREE.InstancedMesh(billGeo, billMat, 70); billIM.frustumCulled = false; billIM.visible = false; g.add(billIM); const bDummy = new THREE.Object3D();
+    for (let i = 0; i < 70; i++) bills.push({ position: bDummy.position, rotation: bDummy.rotation, userData: { ph: Math.random(), sp: 0.25 + Math.random() * 0.25, a: Math.random() * 6.3, r: 0.2 + Math.random() * 1.3, spin: (Math.random() - 0.5) * 8 } });
     HOB.money = { at: [8, -6.2], face: 0, clip: 'idle',
       pose: (p, t) => { armOut(p, 'r', 1.25); armFwd(p, 'r', 0.7); elbow(p, 'r', 0.15 + Math.max(0, Math.sin(t * 7)) * 0.45); armFwd(p, 'l', 0.75); armOut(p, 'l', 0.2); elbow(p, 'l', 1.1); } };
     hobbyFx.push((t, on, dt) => {
       billMat.opacity += ((on.money ? 1 : 0) - billMat.opacity) * Math.min(1, dt * 2);
-      for (const b of bills) { const u = b.userData; u.ph = (u.ph + dt * u.sp) % 1; b.position.set(Math.cos(u.a + u.ph * 2) * u.r, 2.9 - u.ph * 2.9, 0.3 + Math.sin(u.a + u.ph * 2) * u.r); b.rotation.set(t * u.spin * 0.3, t * u.spin * 0.5 + u.a, Math.sin(t * 3 + u.a) * 0.8); }
+      billIM.visible = billMat.opacity > 0.01; if (!billIM.visible) return;
+      bills.forEach((b, i) => { const u = b.userData; u.ph = (u.ph + dt * u.sp) % 1; b.position.set(Math.cos(u.a + u.ph * 2) * u.r, 2.9 - u.ph * 2.9, 0.3 + Math.sin(u.a + u.ph * 2) * u.r); b.rotation.set(t * u.spin * 0.3, t * u.spin * 0.5 + u.a, Math.sin(t * 3 + u.a) * 0.8); bDummy.updateMatrix(); billIM.setMatrixAt(i, bDummy.matrix); }); billIM.instanceMatrix.needsUpdate = true;
     });
   }
   // --- Volt: an open server rack with blinking lights, loose cables and the odd shower of sparks
@@ -910,8 +929,12 @@ function addHobbySpots() {
     const leds = [];
     for (let u = 0; u < 14; u++) {
       box(0.66, 0.1, 0.02, M('#23262c', 0.5, 0.5), 0, 0.25 + u * 0.13, 0.38, g, false);
-      for (let k = 0; k < 6; k++) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.01), new THREE.MeshBasicMaterial({ color: k % 3 ? '#4dff9a' : '#ffb84d' })); l.position.set(-0.26 + k * 0.03, 0.25 + u * 0.13, 0.395); g.add(l); leds.push(l); }
+      for (let k = 0; k < 6; k++) leds.push({ x: -0.26 + k * 0.03, y: 0.25 + u * 0.13, c: k % 3 ? '#4dff9a' : '#ffb84d', on: true });
     }
+    const ledIM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.02, 0.02, 0.01), new THREE.MeshBasicMaterial(), leds.length); g.add(ledIM);
+    const ledM = new THREE.Matrix4(), ledC = new THREE.Color();
+    const ledSet = (i) => { const l = leds[i]; ledM.makeTranslation(l.x, l.y, 0.395); if (!l.on) ledM.scale(new THREE.Vector3(0, 0, 0)); ledIM.setMatrixAt(i, ledM); };
+    leds.forEach((l, i) => { ledSet(i); ledIM.setColorAt(i, ledC.set(l.c)); });
     for (let i = 0; i < 4; i++) {
       const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(-0.2 + i * 0.12, 1.4 - i * 0.2, 0.4), new THREE.Vector3(-0.1 + i * 0.1, 0.5, 0.75 + i * 0.05), new THREE.Vector3(0.1 + i * 0.15, 0.02, 1.05)]);
       const c = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.012, 6), M(['#2b6cff', '#ffd166', '#ef8a80', '#7fd1a3'][i], 0.6)); g.add(c);
@@ -925,7 +948,7 @@ function addHobbySpots() {
     HOB.systems = { at: [-9, -7.45], face: Math.PI, clip: 'idle',
       pose: (p, t) => { lean(p, 0.22); armFwd(p, 'r', 0.95 + Math.sin(t * 5) * 0.1); elbow(p, 'r', 0.9 + Math.sin(t * 9) * 0.2); armFwd(p, 'l', 0.85); elbow(p, 'l', 0.8); } };
     hobbyFx.push((t, on, dt) => {
-      for (const l of leds) if (Math.random() < 0.05) l.visible = !l.visible;
+      let ch = false; leds.forEach((l, i) => { if (Math.random() < 0.05) { l.on = !l.on; ledSet(i); ch = true; } }); if (ch) ledIM.instanceMatrix.needsUpdate = true;
       fan.intensity = (on.systems ? 1.6 : 0.6) + Math.sin(t * 20) * 0.2;
       if (on.systems && burst <= 0 && Math.random() < dt * 0.4) { burst = 1; for (let i = 0; i < SP; i++) { sp[i * 3] = -0.05; sp[i * 3 + 1] = 1.25; sp[i * 3 + 2] = 0.42; sv[i].set((Math.random() - 0.5) * 1.6, Math.random() * 1.6, Math.random() * 1.2); } }
       if (burst > 0) { burst -= dt * 1.2; for (let i = 0; i < SP; i++) { sv[i].y -= dt * 4; sp[i * 3] += sv[i].x * dt; sp[i * 3 + 1] = Math.max(0.02, sp[i * 3 + 1] + sv[i].y * dt); sp[i * 3 + 2] += sv[i].z * dt; } sparkGeo.attributes.position.needsUpdate = true; }
@@ -1110,7 +1133,7 @@ function addHobbySpots() {
   }
   // --- the zen garden: raked sand, stones, a bubbling bowl, bonsai, low benches anyone can sit on. Sage lives here.
   {
-    const g = spotGroup(18.6, 12.6);
+    const g = spotGroup(...(HOB_AT.zen || [18.6, 12.6]));
     const sand = canvasTex(512, 384, (c, w, h) => { c.fillStyle = '#b9ae98'; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(110,98,78,.6)'; c.lineWidth = 3; for (let y = 10; y < h; y += 14) { c.beginPath(); for (let x = 0; x <= w; x += 8) { const dx = x - w * 0.36, dy = y - h * 0.5; const d = Math.hypot(dx, dy); c.lineTo(x, y + (d < 90 ? Math.sin(d / 9) * 6 : 0)); } c.stroke(); } for (let r = 30; r < 85; r += 14) { c.beginPath(); c.arc(w * 0.36, h * 0.5, r, 0, 7); c.stroke(); } });
     const bed = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.12, 3.0), [M('#5b4632', 0.8), M('#5b4632', 0.8), new THREE.MeshStandardMaterial({ map: sand, roughness: 1 }), M('#5b4632', 0.8), M('#5b4632', 0.8), M('#5b4632', 0.8)]);
     bed.position.set(0, 0.06, 0.2); bed.receiveShadow = true; g.add(bed);
@@ -1143,7 +1166,8 @@ addHobbySpots();
 // ---------- the patio nook by the front windows: a smoke break spot for Volt (Caddie drops by after the sim) ----------
 const PATIO = { seats: [] };
 {
-  const g = spotGroup(-13.45, 13.2);
+  const PAT = HOB_AT.patio || [-13.45, 13.2];
+  const g = spotGroup(PAT[0], PAT[1]);
   for (let i = 0; i < 9; i++) box(2.2, 0.03, 0.58, M(i % 2 ? '#6e5038' : '#765640', 0.85), 0, 0.015, -2.4 + i * 0.6, g, false);
   const loungeChair = (z) => {
     const c = new THREE.Group(); c.position.set(0, 0, z); g.add(c);
@@ -1152,7 +1176,7 @@ const PATIO = { seats: [] };
     for (const s of [-1, 1]) box(0.06, 0.38, 0.7, M('#1b1d22', 0.5, 0.5), s * 0.36, 0.19, 0, c);
   };
   loungeChair(-1.15); loungeChair(1.15);
-  PATIO.seats = [{ at: [-13.45, 13.2 - 1.15 - 0.12], face: 0, taken: null, dy: -0.1, who: 'systems' }, { at: [-13.45, 13.2 + 1.15 - 0.12], face: 0, taken: null, dy: -0.1, who: 'coach' }];
+  PATIO.seats = [{ at: [PAT[0], PAT[1] - 1.15 - 0.12], face: 0, taken: null, dy: -0.1, who: 'systems' }, { at: [PAT[0], PAT[1] + 1.15 - 0.12], face: 0, taken: null, dy: -0.1, who: 'coach' }];
   cyl(0.2, 0.03, M('#e8e2d6', 0.4), 0.0, 0.5, 0.0, g, 20); cyl(0.03, 0.5, M('#9aa0a8', 0.4, 0.7), 0, 0.25, 0, g, 8);
   cyl(0.06, 0.03, M('#3a3d42', 0.4, 0.6), 0.05, 0.53, 0.03, g, 14);                                            // ashtray
   cyl(0.04, 0.09, M('#c7d2d8', 0.2, 0.1, { transparent: true, opacity: 0.6 }), -0.07, 0.56, -0.05, g, 12);     // a glass of water
@@ -1297,13 +1321,13 @@ function stepHobby(p, now) {
 // each dog's real shoulder height. If a model can't load, the simple home-made dog below stays in its place.
 const DOGS = [
   // Alaskan Malamute: grey with a dark saddle and cap, white face, legs and belly, upright ears, plume tail curled over the back.
-  { name: 'Koda', h: 0.69, lb: 120, girth: 1, breed: 'malamute', model: 'husky', ears: 'up', curl: 1, coat: '#47494d', dark: '#232120', light: '#b9b4ab' },
+  { name: 'Koda', h: 0.69, lb: 120, girth: 1, breed: 'malamute', model: 'husky', ears: 'up', curl: 1, build: { len: 1.0, wid: 1.08, leg: 1.0, head: 1.06, neck: 1.08, fluff: 0.034, speed: 0.9 }, coat: '#47494d', dark: '#232120', light: '#b9b4ab' },
   // Golden lab x German shepherd: golden with a slightly darker saddle, longer muzzle, tipped ears, tail down.
-  { name: 'Amara', h: 0.62, lb: 85, girth: 1, breed: 'labshep', model: 'husky', ears: 'tip', curl: -1.5, coat: '#a8743a', dark: '#7e5428', light: '#c39f6c' },
+  { name: 'Amara', h: 0.62, lb: 85, girth: 1, breed: 'labshep', model: 'husky', ears: 'tip', curl: -1.5, build: { len: 1.07, wid: 0.92, leg: 1.05, head: 1.0, neck: 1.0, fluff: 0, speed: 0.95 }, coat: '#a8743a', dark: '#7e5428', light: '#c39f6c' },
   // Bernese x Rottweiler: black with a white chest blaze and toes, tan cheeks, brows and lower legs, floppy ears.
-  { name: 'Rocco', h: 0.66, lb: 100, girth: 1, breed: 'bernrott', model: 'husky', ears: 'flop', curl: -1.3, coat: '#141414', dark: '#141414', light: '#dcd7cf', tan: '#94542a' },
+  { name: 'Rocco', h: 0.66, lb: 100, girth: 1, breed: 'bernrott', model: 'husky', ears: 'flop', curl: -1.3, build: { len: 1.03, wid: 1.04, leg: 0.97, head: 1.12, neck: 1.06, fluff: 0.016, speed: 0.88 }, coat: '#141414', dark: '#141414', light: '#dcd7cf', tan: '#94542a' },
   // Terrier: small, white with brown patches on the head and back, folded ears, tail up.
-  { name: 'Cookie', h: 0.28, lb: 12, girth: 1, breed: 'terrier', model: 'shiba', ears: 'fold', curl: 0.2, coat: '#b9b2a6', dark: '#87502a', light: '#bdb7ac' },
+  { name: 'Cookie', h: 0.28, lb: 12, girth: 1, breed: 'terrier', model: 'shiba', ears: 'fold', curl: 0.2, build: { len: 1.06, wid: 0.95, leg: 0.86, head: 1.04, neck: 0.95, fluff: 0, speed: 0.72 }, coat: '#b9b2a6', dark: '#87502a', light: '#bdb7ac' },
 ];
 const dogs = [];
 function makeDogProc(d) {
@@ -1389,8 +1413,10 @@ function makeDogProc(d) {
 }
 // Real dog models: load once per kind, clone per dog with SkeletonUtils, repaint, scale to true shoulder height.
 const DOG_FILES = { husky: 'assets/dogs/husky.glb', shiba: 'assets/dogs/shiba.glb' };
+// a soft contact shadow under each dog, so they sit on the floor instead of hovering over it
+const DOG_BLOB = (() => { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const g = cv.getContext('2d'); const gr = g.createRadialGradient(64, 64, 2, 64, 64, 62); gr.addColorStop(0, 'rgba(0,0,0,0.75)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.setTransform(1, 0, 0, 0.5, 0, 0); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(cv); })();
 const dogGLB = {};
-const loadDogModel = (kind) => dogGLB[kind] || (dogGLB[kind] = new Promise((res, rej) => new GLTFLoader().load(DOG_FILES[kind], res, undefined, rej)));
+const loadDogModel = (kind) => dogGLB[kind] || (dogGLB[kind] = new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(DOG_FILES[kind], res, undefined, rej)));
 // which original material is the main coat and which the light coat (everything else, eyes and nose, keeps its own)
 const DOG_ROLE = { Material: 'coat', 'Material.001': 'light', Main: 'coat', Main_Light: 'light' };
 const DT = new URLSearchParams(location.hash.slice(1));
@@ -1427,8 +1453,17 @@ function upgradeDog(dog, gltf) {
   if (!meshes.length) throw new Error('no mesh');
   // bind pose vertices in world space: find the long axis, the nose end and the floor
   const v = new THREE.Vector3(), mn = new THREE.Vector3(1e9, 1e9, 1e9), mx = new THREE.Vector3(-1e9, -1e9, -1e9);
+  // the source models are flat-shaded low poly: weld shared corners and recompute normals so the coat shades smoothly,
+  // then push the coat out a touch along those normals for the fluffy dogs (Koda's double coat, Rocco's Bernese side)
+  const bld = d.build || {};
+  for (const mesh of meshes) {
+    let g = mesh.geometry.clone(); g.deleteAttribute('normal');
+    g = BufferGeometryUtils.mergeVertices(g, 1e-4); g.computeVertexNormals();
+    if (bld.fluff && DOG_ROLE[mesh.material.name]) { g.computeBoundingBox(); const hgt = g.boundingBox.max.y - g.boundingBox.min.y, k = bld.fluff * hgt, P = g.attributes.position, N = g.attributes.normal;
+      for (let i = 0; i < P.count; i++) P.setXYZ(i, P.getX(i) + N.getX(i) * k, P.getY(i) + N.getY(i) * k * 0.6, P.getZ(i) + N.getZ(i) * k); P.needsUpdate = true; g.computeVertexNormals(); }
+    mesh.geometry = g;
+  }
   const WS = meshes.map((mesh) => {
-    mesh.geometry = mesh.geometry.clone();
     const pos = mesh.geometry.attributes.position, W = new Float32Array(pos.count * 3);
     for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; mn.min(v); mx.max(v); }
     return W;
@@ -1440,7 +1475,8 @@ function upgradeDog(dog, gltf) {
   const noseHigh = topL > (L0 + L1) / 2;                                      // the head is the highest point
   const headDir = longX ? (noseHigh ? 0 : Math.PI) : (noseHigh ? Math.PI / 2 : -Math.PI / 2);
   // paint the coat into vertex colours
-  const furMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
+  // soft fur: matte, a faint sheen at grazing angles, no specular hot spots (and never enough to bloom)
+  const furMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.93, metalness: 0, sheen: 0.7, sheenRoughness: 0.75, sheenColor: new THREE.Color('#d8cdbf').multiplyScalar(0.5), envMapIntensity: 0.6 });
   const c = new THREE.Color(), cache = {}, sc = (S0 + S1) / 2, sh = (S1 - S0) / 2;
   meshes.forEach((mesh, mi) => {
     mesh.castShadow = true; mesh.receiveShadow = false; mesh.frustumCulled = false;
@@ -1469,16 +1505,23 @@ function upgradeDog(dog, gltf) {
   let withers = 0; const band = (L1 - L0) * 0.035;
   for (const W of WS) for (let i = 0; i < W.length; i += 3) { const L = longX ? W[i] : W[i + 2]; if (Math.abs(L - wL) < band) withers = Math.max(withers, W[i + 1]); }
   withers = Math.max(1e-6, withers - mn.y);
-  const s = d.h / withers;
+  // each dog's build: leg, neck and head bones scaled along the bone, body length and width on the holder
+  const sb = (n, k, axis = 'y') => { const b = bones[n]; if (b && k && k !== 1) { if (axis === 'all') b.scale.setScalar(k); else b.scale[axis] = k; } };
+  for (const n of ['FrontUpperLegL', 'FrontUpperLegR', 'BackUpperLegL', 'BackUpperLegR']) sb(n, bld.leg);
+  sb('Neck1', bld.neck); sb('Head', bld.head, 'all');
+  const legFix = 0.45 + 0.55 * (bld.leg || 1);           // legs carry about 55% of the shoulder height
+  const s = d.h / (withers * legFix);
   const inner = new THREE.Group(); inner.add(holder);
   holder.position.set(-((longX ? 0 : 0)), -mn.y, 0);
   holder.rotation.y = headDir;            // nose along +x, like the home-made dog
-  inner.scale.setScalar(s);
+  inner.scale.set(s * (bld.len || 1), s, s * (bld.wid || 1));
   // swap the home-made dog for the real one
   dog.parts.visible = false;
   dog.g.scale.set(1, 1, 1);
   dog.g.add(inner);
   dog.tag.position.set(0, d.h + 0.32, 0);
+  { const blob = new THREE.Mesh(new THREE.PlaneGeometry(d.h * 2.0 * (bld.len || 1), d.h * 0.85 * (bld.wid || 1)), new THREE.MeshBasicMaterial({ map: DOG_BLOB, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    blob.rotation.x = -Math.PI / 2; blob.position.set(-d.h * 0.08, 0.012, 0); blob.renderOrder = 1; dog.g.add(blob); dog.blob = blob; }
   const mixer = new THREE.AnimationMixer(m);
   const clip = (name) => gltf.animations.find((a) => a.name === name) || gltf.animations.find((a) => a.name.endsWith('|' + name));
   const act = {};
@@ -1516,18 +1559,18 @@ function dogBend(dog) {
 }
 function makeDog(d) {
   const dog = makeDogProc(d);
-  loadDogModel(d.model).then((gltf) => { try { upgradeDog(dog, gltf); } catch (e) { console.warn('dog model', d.name, e); } }).catch((e) => console.warn('dog model load', e));
+  loadDogModel(d.model).then((gltf) => { try { upgradeDog(dog, gltf); } catch (e) { console.warn('dog model', d.name, String(e && e.stack || e).slice(0, 300)); } }).catch((e) => console.warn('dog model load', e));
   return dog;
 }
 DOGS.forEach((d) => dogs.push(makeDog(d)));
 // #cam=dogs: line the four dogs up in the atrium for a close look (add &dogpose=walk|idle|lie).
 const DOG_CAM = DT.get('cam') === 'dogs';
 if (DOG_CAM) {
-  camera.position.set(11.6, 1.15, 8.6); controls.target.set(11.6, 0.36, 5); controls.autoRotate = false;
-  const xs = { Koda: 9.5, Rocco: 10.95, Amara: 12.4, Cookie: 13.6 };
+  camera.position.set(0.15, 1.3, 11.6); controls.target.set(0.15, 0.4, 6.9); controls.autoRotate = false;
+  const xs = { Koda: -1.95, Rocco: -0.55, Amara: 0.85, Cookie: 1.95 };
   const foc = dogs.find((d) => d.name === DT.get('dogfocus'));
-  if (foc) { camera.position.set(xs[foc.name] + 0.3, foc.h * 1.3, 5 + foc.h * 2.4); controls.target.set(xs[foc.name], foc.h * 0.75, 5); }
-  for (const d of dogs) { d.g.position.set(xs[d.name], 0, 5); d.g.rotation.y = Number(DT.get('dogrot') || -0.35); d.rest = Infinity; d.posed = DT.get('dogpose') || 'idle'; }
+  if (foc) { camera.position.set(xs[foc.name] + 0.3, foc.h * 1.3, 6.9 + foc.h * 2.4); controls.target.set(xs[foc.name], foc.h * 0.75, 6.9); }
+  for (const d of dogs) { d.g.position.set(xs[d.name], 0, 6.9); d.g.rotation.y = Number(DT.get('dogrot') || -0.35); d.rest = Infinity; d.posed = DT.get('dogpose') || 'idle'; }
   setInterval(() => { const el = document.getElementById('dogdbg') || Object.assign(document.body.appendChild(document.createElement('pre')), { id: 'dogdbg' }); el.style.display = 'none'; el.textContent = JSON.stringify(dogs.map((d) => ({ n: d.name, ok: !!d.mdl, ...(d.mdl ? d.mdl.dbg : {}), st: d.matStat }))); }, 1000);
 }
 function dogTarget(d) {
@@ -1536,7 +1579,10 @@ function dogTarget(d) {
   d.nap = false;
   if (r < 0.35 && ids.length) { const p = people[ids[Math.floor(Math.random() * ids.length)]]; d.follow = p; return [p.model.position.x + 0.8, p.model.position.z + 0.6]; }
   d.follow = null;
-  if (r < 0.65) { d.nap = true; const s = SPOTS.lounge[Math.floor(Math.random() * SPOTS.lounge.length)]; return [s[0] + (Math.random() - .5), s[1] + 0.9 + Math.random() * 0.6]; }
+  if (r < 0.5) { d.nap = true;
+    if (typeof ZEN !== 'undefined' && ZEN.seats.length && Math.random() < 0.45) { const s = ZEN.seats[Math.floor(Math.random() * ZEN.seats.length)]; return [s.at[0] + Math.sin(s.face) * 0.9 + (Math.random() - .5) * 0.4, s.at[1] + Math.cos(s.face) * 0.9 + (Math.random() - .5) * 0.4]; }
+    const s = SPOTS.lounge[Math.floor(Math.random() * SPOTS.lounge.length)]; return [s[0] + (Math.random() - .5), s[1] + 0.9 + Math.random() * 0.6]; }
+  if (r < 0.65 && typeof HOB !== 'undefined') { const spots = Object.values(HOB).filter((h) => h && h.at); if (spots.length) { const h = spots[Math.floor(Math.random() * spots.length)]; return [h.at[0] + (Math.random() - .5) * 1.6, h.at[1] + 0.8 + Math.random() * 0.6]; } }
   if (r < 0.78) return [K.x - 3.6, K.z + (Math.random() - .5) * 3];
   const a = Math.random() * Math.PI * 2, rr = 3.5 + Math.random() * 3.5; return [Math.cos(a) * rr, Math.sin(a) * rr];
 }
@@ -1590,6 +1636,7 @@ function applyData() {
 
 // ---------- the loop ----------
 const clock = new THREE.Clock();
+const SHOT = hash.has('shot'); let lastDraw = -1e9, lastLabels = -1e9;
 const tmp = new THREE.Vector3();
 function stepPerson(p, dt, now) {
   if (p.sitting) {
@@ -1633,7 +1680,7 @@ function stepPerson(p, dt, now) {
 function stepDog(d, dt, now) {
   if (!d.mdl) return stepDogProc(d, dt, now);
   d.phase += dt;
-  const sp = d.breed === 'terrier' ? 1.25 : 0.95;
+  const sp = (d.build && d.build.speed) || (d.breed === 'terrier' ? 0.75 : 0.92);
   let moving = false;
   if (d.posed) {
     // a still pose for #cam=dogs; &dogt= jumps the clip forward that many seconds
@@ -1662,14 +1709,15 @@ function stepDog(d, dt, now) {
       }
     }
     // stride cadence follows leg length: a little dog takes quicker steps
-    if (moving) dogAct(d, 'Walk', 0.25, Math.min(2.2, sp / (d.h * 1.45)));
+    if (moving) dogAct(d, 'Walk', 0.25, Math.min(2.6, sp / (d.h * 1.5 * ((d.build && d.build.leg) || 1))));
     else if (d.lying) dogAct(d, 'Death', 0.8, 0.35);   // a slow roll onto the side for a nap
     else dogAct(d, d.idleKind || 'Idle', 0.4);
   }
   // reset the bones we bend, let the animation pose the rest, then bend ears and tail for this dog
   const B = d.mdl.bones;
   for (const k of ['Ear1L', 'Ear2L', 'Ear3L', 'Ear1R', 'Ear2R', 'Ear3R', 'Tail1', 'Tail2', 'Tail3', 'Tail4', 'Tail5', 'Tail6']) if (B[k] && d.mdl.rest[k]) B[k].quaternion.copy(d.mdl.rest[k]);
-  d.mdl.mixer.update(dt);
+  d.mixAcc = (d.mixAcc || 0) + dt;
+  if (d.posed || camera.position.distanceTo(d.g.position) < 26 || (d.mixN = (d.mixN || 0) + 1) % 4 === 0) { d.mdl.mixer.update(d.mixAcc); d.mixAcc = 0; }
   dogBend(d);
 }
 function stepDogProc(d, dt, now) {
@@ -1715,11 +1763,11 @@ function loop() {
   for (const d of dogs) stepDog(d, dt, now);
   stepSteam(dt);
   if (hqUpdate) hqUpdate(now, dt);
-  reactorLight.intensity = 7 + Math.sin(now / 420) * 2.5; beam.material.opacity = 0.07 + Math.sin(now / 420) * 0.035;
+  reactorLight.intensity = 7 + Math.sin(now / 420) * 2.5; beam.material.opacity = (HQ ? 0.03 : 0.07) + Math.sin(now / 420) * (HQ ? 0.012 : 0.035);
   sign.rotation.z += dt * 0.6; holo.rotation.y += dt * 0.25; core.scale.setScalar(1 + Math.sin(now / 300) * 0.06);
   controls.update();
-  composer.render();
-  labels.render(scene, camera);
+  // #shot: for headless screenshots, simulate every frame but only draw every 2.5 s (renders are slow without a GPU)
+  if (!SHOT || now - lastDraw > 2500) { composer.render(); if (SHOT || now - lastLabels > 90) { labels.render(scene, camera); lastLabels = now; } lastDraw = now; }   // labels at ~11 Hz
   requestAnimationFrame(loop);
 }
 
@@ -1777,12 +1825,12 @@ if (!TOKEN && !hash.has('demo')) $('gate').style.display = 'flex';
 const SIT_Y = 0.0;   // raise or lower everyone on the chairs
 function crewReady() { $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700); applyData(); try { camPeople(); } catch (e) { console.warn(e); window.__show && window.__show('CAM ' + e.stack); } }
 function loadXbot() {
-  new GLTFLoader().load('assets/Xbot.glb', (gltf) => { base = gltf; crewReady(); },
+  new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('assets/Xbot.glb', (gltf) => { base = gltf; crewReady(); },
     undefined, () => { $('load').textContent = 'Could not load the Crew. Check the connection.'; });
 }
 {
   // people: two bodies plus the shared animation library; the old mannequin if any of it fails to load
-  const L = new GLTFLoader(), get = (u) => new Promise((ok, no) => L.load(u, ok, undefined, no));
+  const L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), get = (u) => new Promise((ok, no) => L.load(u, ok, undefined, no));
   Promise.all([get('assets/people/male.glb'), get('assets/people/female.glb'), get('assets/people/anims.glb')]).then(([m, f, a]) => {
     const clips = {};
     for (const c of a.animations) {
@@ -1801,6 +1849,8 @@ const HOB_CAMS = { chief: [[3.2, 2.6, 5.4], [0, 1.3, 1.8]], money: [[10.5, 2.2, 
   coach: [[22.6, 2.4, -9.2], [19, 1.1, -13]], properties: [[-7.6, 2.2, 4.4], [-10, 1, 7.3]], growth: [[12.6, 2.1, 8.4], [10, 1.2, 5.8]],
   nakh: [[0.2, 2.2, -5.4], [-2.9, 1.3, -8.4]], kay: [[6.6, 2.2, 5.4], [3.6, 1.2, 8.4]], guardian: [[9.0, 2.4, 0.4], [12, 1.3, 2.4]],
   home: [[-3, 2.4, -1.2], [-7, 0.9, -4.6]], mail: [[12.2, 3.0, -4.4], [16.4, 1.2, -8.4]], patio: [[-13.0, 2.5, 8.6], [-13.45, 0.8, 13.0]], ssk: [[14.6, 2.6, 8.4], [18.6, 0.6, 12.2]] };
+if (HOB_AT.zen) HOB_CAMS.ssk = [[HOB_AT.zen[0] + 4, 2.6, HOB_AT.zen[1] - 4.2], [HOB_AT.zen[0], 0.6, HOB_AT.zen[1] - 0.4]];
+if (HOB_AT.patio) HOB_CAMS.patio = [[HOB_AT.patio[0] - 3.6, 2.5, HOB_AT.patio[1] - 4.6], [HOB_AT.patio[0], 0.8, HOB_AT.patio[1] - 0.2]];
 function camHobbies(id) {
   lineup = true; controls.autoRotate = false; controls.minDistance = 0.5; controls.maxPolarAngle = Math.PI * 0.6;
   for (const p of Object.values(people)) {
@@ -1837,6 +1887,42 @@ function camPeople() {
   };
   follow(); setInterval(follow, 500);
 }
+// ---------- performance: progress pill, contact shadows, label culling, adaptive resolution ----------
+{
+  const pill = $('load'), bar = pill && pill.querySelector('i'), txt = pill && pill.querySelector('span');
+  THREE.DefaultLoadingManager.onProgress = (u, done, total) => { if (bar) bar.style.width = Math.round(done / Math.max(total, 1) * 100) + '%'; };
+  const blobTex = DOG_BLOB;
+  const blobFor = (r) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.rotation.x = -Math.PI / 2; m.position.y = 0.012; m.renderOrder = 1; return m; };
+  const roomEls = [...document.querySelectorAll('.room')];
+  const fadeList = []; let fadeScan = 0, skyView = null; const skyDusk = new THREE.Color('#17151a');
+  let first = true, labAt = 0, shadowAt = 0, fpsT = 0, frames = 0, good = 0, dpr = renderer.getPixelRatio();
+  const _hq = hqUpdate; const tmpV = new THREE.Vector3();
+  hqUpdate = (now, dt) => {
+    if (_hq) _hq(now, dt);
+    if (first) { first = false; if (window.__B) window.__B.first = performance.now(); }
+    // people: no shadow-map shadows (the map is static), a soft contact shadow under each instead
+    for (const p of Object.values(people)) if (!p.blob) { p.model.traverse((o) => { if (o.isMesh) o.castShadow = false; }); p.blob = blobFor(0.42); p.blob.scale.set(1, 1.6, 1); p.model.add(p.blob); }
+    for (const d of dogs) if (!d.noShadow && d.mdl) { d.noShadow = true; d.g.traverse((o) => { if (o.isMesh && o !== d.blob) o.castShadow = false; }); }
+    if (now > shadowAt) { shadowAt = now + 4000; renderer.shadowMap.needsUpdate = true; }
+    if (now > fadeScan) { fadeScan = now + 2000; fadeList.length = 0; scene.traverse((o) => { if ((o.isMesh || o.isSprite || o.isPoints) && !Array.isArray(o.material) && o.material.transparent) fadeList.push(o); }); }
+    for (const o of fadeList) { const off = o.material.opacity <= 0.003; if (off && o.visible) { o.visible = false; o.userData.fadeHid = true; } else if (!off && o.userData.fadeHid) { o.visible = true; o.userData.fadeHid = false; } }   // props that move get their shadow refreshed now and then
+    // labels: room names and dog names only when you're near enough to read them
+    if (now > labAt) { labAt = now + 150; const cp = camera.position;
+      const myZone = cp.y < 3.4 ? zoneOf(cp.x, cp.z) : 'open';
+      for (const p of Object.values(people)) { const pz = zoneOf(p.model.position.x, p.model.position.z); const hide = myZone.startsWith('office:') && pz !== myZone; p.el.style.visibility = hide ? 'hidden' : ''; }
+      if (HQ) { if (!skyView && scene.background && scene.background.isTexture) skyView = scene.background; if (skyView) scene.background = cp.y > 9 ? skyDusk : skyView; }
+      for (const d of dogs) { const far = cp.distanceTo(d.g.position) > 18 || (myZone.startsWith('office:') && zoneOf(d.g.position.x, d.g.position.z) !== myZone); if (d.tag.element.style.display !== (far ? 'none' : '')) d.tag.element.style.display = far ? 'none' : ''; }
+      for (const o of scene.children) if (o.isCSS2DObject && o.element.classList.contains('room')) { o.getWorldPosition(tmpV); const dd = tmpV.distanceTo(cp); const hide = dd > 38 || dd < 1.5; o.element.style.opacity = hide ? '0' : String(Math.min(1, (38 - dd) / 10)); }
+    }
+    // adaptive resolution: under ~45 fps step the pixel ratio down, over ~57 for a while step it back up
+    if (!SHOT) { frames++; if (now - fpsT > 2000) { const fps = frames * 1000 / (now - fpsT); frames = 0; fpsT = now;
+      if (fps < 45 && dpr > 0.75) { dpr = Math.max(0.75, dpr - 0.25); good = 0; renderer.setPixelRatio(dpr); composer.setPixelRatio(dpr); composer.setSize(innerWidth, innerHeight); setFxaa(); }
+      else if (fps < 40 && dpr <= 0.75) bloom.enabled = false;
+      else if (fps > 57 && ++good > 2 && dpr < Math.min(devicePixelRatio, DPR_MAX)) { dpr = Math.min(DPR_MAX, dpr + 0.25); good = 0; renderer.setPixelRatio(dpr); composer.setPixelRatio(dpr); composer.setSize(innerWidth, innerHeight); setFxaa(); }
+      if (window.__B) window.__B.dpr = dpr; } }
+  };
+}
+
 loop();
 // #demo: fake Crew data, for showing it off or testing without a key.
 if (hash.has('demo')) {
@@ -1845,6 +1931,7 @@ if (hash.has('demo')) {
   const fake = () => ({ state: { heartbeat: new Date().toISOString() }, crew: Object.entries(N).map(([id, name], i) => ({ id, name, ord: i, state: T[id] && Math.random() < .8 ? 'working' : 'idle', doing: T[id], open_cards: id === 'money' ? 2 : 0 })), events: [{ id: 'e1', at: new Date().toISOString(), agent: 'money', type: 'finished', text: 'Filed 3 receipts' }], jobs: [{ id: 'j1', agent: 'money', title: 'TD mortgage switch offer: decision before it ends', status: 'waiting', waiting_on: 'Hussain', due: '2026-12-29' }, { id: 'j2', agent: 'systems', title: 'Wipe the M1 Pro into the Teaching Laptop', status: 'open' }] });
   data = fake(); setInterval(() => { data = fake(); applyData(); }, 20000);
 } else if (TOKEN) { refresh(); setInterval(refresh, 5000); }
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if ('wakeLock' in navigator) { const lock = () => navigator.wakeLock.request('screen').catch(() => {}); lock(); document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && lock()); }
 </script>
 </body>

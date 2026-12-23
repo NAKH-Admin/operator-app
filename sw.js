@@ -13,3 +13,16 @@ self.addEventListener('notificationclick', (e) => {
     return self.clients.openWindow('./');
   }));
 });
+
+// The Bunker's heavy files (3D models, textures, the three.js library) are served from a local cache and refreshed in
+// the background, so a second visit opens instantly and a poor connection doesn't hold the office up.
+const BUNKER_CACHE = 'bunker-assets-v1';
+self.addEventListener('fetch', (e) => {
+  const u = e.request.url;
+  if (e.request.method !== 'GET' || !(u.includes('/assets/') || u.startsWith('https://cdn.jsdelivr.net/npm/three@'))) return;
+  e.respondWith(caches.open(BUNKER_CACHE).then(async (c) => {
+    const hit = await c.match(e.request);
+    const net = fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; }).catch(() => hit);
+    return hit || net;
+  }));
+});
