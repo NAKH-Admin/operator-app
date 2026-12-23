@@ -288,7 +288,9 @@ function render(data) {
   if (openAgent) renderRoom(data, evRow);
   $('events').innerHTML = (data.events || []).slice(0, 15).map(evRow).join('') || '<div class="row"><span class="t">Quiet so far</span></div>';
 
-  $('requests').innerHTML = (data.requests || []).filter((r) => !r.agent || r.agent === 'chief').slice(0, 4).map((r) => `
+  // Only what you just asked shows up top (working, or answered in the last 10 minutes). The rest lives in Arc's room.
+  const fresh = (r) => r.status === 'new' || r.status === 'working' || Date.now() - new Date(r.updated_at || r.created_at).getTime() < 10 * 60e3;
+  $('requests').innerHTML = (data.requests || []).filter((r) => (!r.agent || r.agent === 'chief') && fresh(r)).slice(0, 1).map((r) => `
     <div class="req"><p class="q">${esc(r.text)}</p>${r.status === 'new' || r.status === 'working'
       ? '<p class="working">On it…</p>' : `<p class="a">${esc(r.reply || '')}</p>`}</div>`).join('');
 
@@ -315,7 +317,7 @@ function renderRoom(data, evRow) {
     <p class="jt">${esc(j.title)}</p>
     <p class="jm">${j.status === 'waiting' ? `Waiting on ${esc(j.waiting_on || 'someone')}` : j.status === 'open' ? 'Open' : j.status === 'done' ? 'Done' : 'Dropped'}${j.due ? ' · due ' + esc(new Date(j.due + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })) : ''}${j.source ? ' · ' + esc(j.source) : ''}</p>
     ${lastStep(j.progress) ? `<p class="jp">${esc(lastStep(j.progress))}</p>` : ''}</div>`;
-  const chat = (data.requests || []).filter((r) => r.agent === a.id).slice().reverse();
+  const chat = (data.requests || []).filter((r) => (r.agent || 'chief') === a.id).slice().reverse();
   const chatHtml = chat.map((r) => `<div class="msg you">${esc(r.text)}</div>${r.status === 'new' || r.status === 'working'
     ? `<div class="msg them working">${esc(a.name)} is on it…</div>` : `<div class="msg them">${esc(r.reply || '')}</div>`}`).join('');
   const mine = (data.events || []).filter((e) => e.agent === a.id).slice(0, 12);
