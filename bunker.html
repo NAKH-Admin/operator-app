@@ -317,7 +317,7 @@ const CREW = {
   money: { color: '#7fd1a3' }, nakh: { color: '#8fb4ff' }, growth: { color: '#ff9bd2' }, kay: { color: '#c9a4ff' }, ssk: { color: '#a6e3a1' },
   properties: { color: '#e0b084' }, home: { color: '#f2c66d' }, coach: { color: '#9be7ff' }, systems: { color: '#ffd166' }, guardian: { color: '#ef8a80' }, mail: { color: '#7FB3FF' },
 };
-const NAMES = { mail: 'Hermes', money: 'Mint', nakh: 'Dean', growth: 'Reach', kay: 'Ace', ssk: 'Sage', properties: 'Ridge', home: 'Alfred', coach: 'Caddie', systems: 'Volt', guardian: 'Ward' };
+const NAMES = { mail: 'Hermes', money: 'Mint', nakh: 'Dean', growth: 'Reach', kay: 'Stark', ssk: 'Sage', properties: 'Ridge', home: 'Alfred', coach: 'Caddie', systems: 'Volt', guardian: 'Ward' };
 const OFFICES = [];
 const backRow = ['money', 'nakh', 'kay', 'growth', 'properties', 'ssk'];
 const frontRow = ['mail', 'systems', 'home', 'coach', 'guardian'];
@@ -1067,7 +1067,7 @@ function addHobbySpots() {
       tex.needsUpdate = true;
     });
   }
-  // --- Ace: closing a deal. Standing desk, big monitor of charts, pacing with the phone to his ear
+  // --- Stark: closing a deal. Standing desk, big monitor of charts, pacing with the phone to his ear
   {
     const g = spotGroup(-3.1, -9.55, Math.PI);
     box(1.5, 0.04, 0.7, M('#2b2f36', 0.4, 0.5), 0, 1.08, 0, g); for (const s of [-1, 1]) box(0.06, 1.06, 0.06, M('#9aa0a8', 0.4, 0.7), s * 0.65, 0.53, 0, g);
@@ -1230,7 +1230,7 @@ const PATIO = { seats: [] };
 // while out there Volt raises his hand now and then
 const smokePose = (p, t) => { const k = Math.max(0, Math.sin(t * 0.5)); armFwd(p, 'r', 0.4 + k * 0.6); elbow(p, 'r', 0.6 + k * 1.4); };
 
-// gear that only comes out off duty: Ridge's hard hat and tool belt, Ace's phone, Alfred's vacuum
+// gear that only comes out off duty: Ridge's hard hat and tool belt, Stark's phone, Alfred's vacuum
 function hobbyGear(p) {
   const m = p.model, H = BODY[p.kind].h, gear = [];
   if (p.id === 'properties') {
@@ -1314,7 +1314,7 @@ function endHobby(p) {
   if (p.gear) p.gear.forEach((g) => (g.visible = !!g.userData.always));
   p.hobby = null;
 }
-// each frame, while on a hobby: the pose on top of the animation, pacing for Ace
+// each frame, while on a hobby: the pose on top of the animation, pacing for Stark
 function stepHobby(p, now) {
   if (p.gameArrived && p.gamePose) p.gamePose(p, now / 1000 + p.id.length);
   if (p.zen && p.id === 'systems' && p.seat === PATIO.seats[0]) smokePose(p, now / 1000);
@@ -2088,7 +2088,7 @@ function stepPerson(p, dt, now) {
   }
   p.mixer.update(dt);
   if (p.human) { relaxHands(p); stepHobby(p, now); }
-  // a looping hobby (Alfred vacuuming, Ace pacing) still ends when its time is up
+  // a looping hobby (Alfred vacuuming, Stark pacing) still ends when its time is up
   if (p.human && p.state === 'idle' && now > p.nextWander && p.hobby && (p.hobby.loop || p.hobby.pace) && !lineup) { nextActivity(p, now); }
   if (p.path.length) {
     const target = p.path[0];
@@ -2493,7 +2493,7 @@ function camPeople() {
 loop();
 // #demo: fake Crew data, for showing it off or testing without a key.
 if (hash.has('demo')) {
-  const N = { chief: 'Arc', money: 'Mint', nakh: 'Dean', growth: 'Reach', kay: 'Ace', ssk: 'Sage', properties: 'Ridge', home: 'Alfred', coach: 'Caddie', systems: 'Volt', guardian: 'Ward', mail: 'Hermes' };
+  const N = { chief: 'Arc', money: 'Mint', nakh: 'Dean', growth: 'Reach', kay: 'Stark', ssk: 'Sage', properties: 'Ridge', home: 'Alfred', coach: 'Caddie', systems: 'Volt', guardian: 'Ward', mail: 'Hermes' };
   const T = { chief: 'Planning your week', mail: 'Hourly mail sweep', money: 'Matching receipts', nakh: 'Replying to a January lead', systems: 'Checking the backups', guardian: 'Sweep: nothing dropped' };
   const fake = () => ({ state: { heartbeat: new Date().toISOString() }, crew: Object.entries(N).map(([id, name], i) => ({ id, name, ord: i, state: T[id] && Math.random() < .8 ? 'working' : 'idle', doing: T[id], open_cards: id === 'money' ? 2 : 0 })), events: [{ id: 'e1', at: new Date().toISOString(), agent: 'money', type: 'finished', text: 'Filed 3 receipts' }], jobs: [{ id: 'j1', agent: 'money', title: 'TD mortgage switch offer: decision before it ends', status: 'waiting', waiting_on: 'Hussain', due: '2026-12-29' }, { id: 'j2', agent: 'systems', title: 'Wipe the M1 Pro into the Teaching Laptop', status: 'open' }] });
   data = fake(); setInterval(() => { data = fake(); applyData(); }, 20000);

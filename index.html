@@ -407,7 +407,7 @@ const GLYPHS = {
 };
 const glyph = (id, size, live) => `<span class="glyph ${live ? 'live' : ''}" style="--c:${colorOf(id)};${size ? `--s:${size}px` : ''}"><svg viewBox="0 0 24 24" fill="currentColor">${GLYPHS[id] || GLYPHS.chief}</svg></span>`;
 
-const NAME_IDS = { Arc: 'chief', Mint: 'money', Dean: 'nakh', Reach: 'growth', Ace: 'kay', Sage: 'ssk', Ridge: 'properties', Alfred: 'home', Caddie: 'coach', Volt: 'systems', Ward: 'guardian', Hermes: 'mail' };
+const NAME_IDS = { Arc: 'chief', Mint: 'money', Dean: 'nakh', Reach: 'growth', Stark: 'kay', Sage: 'ssk', Ridge: 'properties', Alfred: 'home', Caddie: 'coach', Volt: 'systems', Ward: 'guardian', Hermes: 'mail' };
 const agentIdByName = (data, name) => ((data.crew || []).find((a) => a.name === name) || {}).id || NAME_IDS[name];
 
 // The living reactor: hairline ring, 60 ticks (slow), 10 segments (counter), cyan ring and a breathing core.
@@ -512,7 +512,7 @@ function demoData() {
     ],
     crew: [
       ['chief', 'Arc', 'Front door', 'working', 'Hourly check of your mail', 0, 14], ['money', 'Mint', 'Money', 'working', 'Matching receipts', 1, 6],
-      ['nakh', 'Dean', 'NAKH', 'idle', null, 1, 4], ['growth', 'Reach', 'Marketing', 'idle', null, 0, 1], ['kay', 'Ace', 'KAY', 'idle', null, 0, 2],
+      ['nakh', 'Dean', 'NAKH', 'idle', null, 1, 4], ['growth', 'Reach', 'Marketing', 'idle', null, 0, 1], ['kay', 'Stark', 'KAY', 'idle', null, 0, 2],
       ['ssk', 'Sage', 'SSK and ARMTA', 'idle', null, 0, 0], ['properties', 'Ridge', 'Properties', 'idle', null, 0, 1], ['home', 'Alfred', 'Home', 'working', 'Tracking two deliveries', 1, 3],
       ['coach', 'Caddie', 'Coach and golf', 'idle', null, 0, 1], ['systems', 'Volt', 'Systems', 'idle', null, 0, 2], ['mail', 'Hermes', 'Mail', 'working', 'Sorting 14 new emails', 0, 41], ['guardian', 'Ward', 'Guardian', 'idle', null, 0, 5],
     ].map(([id, name, lane, st, doing, oc, dt]) => ({ id, name, lane, state: st, doing, open_cards: oc, done_today: dt, last_summary: { nakh: 'Drafted a reply to Carly', growth: 'Omar posted 3 reels this week', kay: 'Amour Events: work since last invoice', properties: 'TIPP payment confirmed', coach: 'Tomorrow looks fine', systems: 'Backup ran at 3:17', guardian: 'Sweep: nothing dropped' }[id] })),

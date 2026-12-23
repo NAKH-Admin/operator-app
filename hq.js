@@ -170,7 +170,7 @@ export function buildHQ(C) {
     g.lineWidth = 4; for (const [x, y, dx, dy] of [[8, 8, 1, 1], [w - 8, 8, -1, 1], [8, h - 8, 1, -1], [w - 8, h - 8, -1, -1]]) { g.beginPath(); g.moveTo(x, y + dy * 28); g.lineTo(x, y); g.lineTo(x + dx * 28, y); g.stroke(); }
     g.fillStyle = C; g.font = '500 24px "Helvetica Neue", Helvetica'; g.letterSpacing = '4px'; g.fillText(['CREW STATUS', 'INBOX FLOW', 'SYSTEMS'][k % 3], 32, 52);
     g.globalAlpha = 0.45; g.font = '16px Menlo, monospace'; g.letterSpacing = '0px'; g.fillText('ARC / LIVE  ' + ['12 AGENTS', 'HERMES', 'ARC REACTOR'][k % 3], 32, 78);
-    for (let i = 0; i < 7; i++) { const y = 108 + i * 44; g.globalAlpha = 0.18; g.fillRect(32, y, w * 0.48, 3); g.globalAlpha = 0.85; g.fillRect(32, y, w * 0.48 * (0.2 + rnd() * 0.8), 3); g.globalAlpha = 0.5; g.font = '15px Menlo, monospace'; g.fillText(['MINT', 'DEAN', 'ACE', 'REACH', 'RIDGE', 'SAGE', 'VOLT'][i] + '  ' + (rnd() * 100 | 0) + '%', 32, y - 8); }
+    for (let i = 0; i < 7; i++) { const y = 108 + i * 44; g.globalAlpha = 0.18; g.fillRect(32, y, w * 0.48, 3); g.globalAlpha = 0.85; g.fillRect(32, y, w * 0.48 * (0.2 + rnd() * 0.8), 3); g.globalAlpha = 0.5; g.font = '15px Menlo, monospace'; g.fillText(['MINT', 'DEAN', 'STARK', 'REACH', 'RIDGE', 'SAGE', 'VOLT'][i] + '  ' + (rnd() * 100 | 0) + '%', 32, y - 8); }
     g.globalAlpha = 0.9; g.lineWidth = 3; g.beginPath(); g.arc(w * 0.78, h * 0.52, 92, -1.57, -1.57 + 6.28 * (0.3 + rnd() * 0.6)); g.stroke();
     g.lineWidth = 1; g.globalAlpha = 0.5; for (const r of [70, 112, 126]) { g.beginPath(); g.arc(w * 0.78, h * 0.52, r, 0, 7); g.stroke(); }
     for (let i = 0; i < 48; i++) { const a = i / 48 * 6.283; g.globalAlpha = i % 4 ? 0.3 : 0.8; g.beginPath(); g.moveTo(w * 0.78 + Math.cos(a) * 126, h * 0.52 + Math.sin(a) * 126); g.lineTo(w * 0.78 + Math.cos(a) * (i % 4 ? 132 : 140), h * 0.52 + Math.sin(a) * (i % 4 ? 132 : 140)); g.stroke(); }
@@ -305,7 +305,7 @@ export function buildHQ(C) {
       picture(neon('reach out', '#ff5fb8'), 2.0, 0.5, LX(o, 2.5), 2.35, LZ(o, -1.2), RIGHT, 'glow', null);
       picture(moodboard(), 1.4, 0.98, LX(o, 2.5), 1.35, LZ(o, -1.3), RIGHT, 'paper', walnut(1, 1));
       lamp(LX(o, 2.1), LZ(o, -1.2), '#ff6fc0', 2.5, 3.5, 2.3);
-    } else if (id === 'kay') {     // Ace: sleek consultant office, marble and brass
+    } else if (id === 'kay') {     // Stark: sleek consultant office, marble and brass
       box(2.24, 0.012, 0.94, mat.marble, o.x, 1.016, dz, scene, false);
       box(0.5, 1.05, 0.5, mat.marble, LX(o, 2.0), 0.525, LZ(o, -2.3)); put('marble_bust_01', LX(o, 2.0), 1.05, LZ(o, -2.3), IN(o) + 0.6, 0.55);
       put('brass_vase_01', LX(o, 0.8), 1.02, dz, 0, 0.32);
@@ -452,7 +452,7 @@ export function buildHQ(C) {
     // inset screens along the top, tilted toward the Reactor
     const deskUI = (k) => canvas(512, 256, (g, w, h) => { g.fillStyle = '#060b12'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(127,214,255,.5)'; g.lineWidth = 1; g.strokeRect(6, 6, w - 12, h - 12);
       g.fillStyle = '#7fd6ff'; g.font = '500 18px "Helvetica Neue", Helvetica'; g.fillText(['CALENDAR', 'NEEDS YOU', 'CREW'][k], 20, 34);
-      for (let i = 0; i < 5; i++) { g.globalAlpha = 0.2; g.fillRect(20, 58 + i * 36, w - 40, 22); g.globalAlpha = 0.85; g.fillRect(20, 58 + i * 36, 6, 22); g.globalAlpha = 0.6; g.font = '14px Menlo, monospace'; g.fillText(['09:00  Dean / Carly', '10:30  Mint / receipts', '13:00  Ace / Amour', '15:00  Ridge / quote', '17:30  Caddie / range'][(i + k) % 5], 36, 74 + i * 36); } g.globalAlpha = 1; });
+      for (let i = 0; i < 5; i++) { g.globalAlpha = 0.2; g.fillRect(20, 58 + i * 36, w - 40, 22); g.globalAlpha = 0.85; g.fillRect(20, 58 + i * 36, 6, 22); g.globalAlpha = 0.6; g.font = '14px Menlo, monospace'; g.fillText(['09:00  Dean / Carly', '10:30  Mint / receipts', '13:00  Stark / Amour', '15:00  Ridge / quote', '17:30  Caddie / range'][(i + k) % 5], 36, 74 + i * 36); } g.globalAlpha = 1; });
     for (const [a, k] of [[1.05, 0], [Math.PI / 2, 1], [Math.PI - 1.05, 2]]) {
       const r = (RI + RO) / 2 - 0.05, x = Math.cos(a) * r, z = CZ + Math.sin(a) * r;
       const g = new THREE.Group(); g.position.set(x, 0.99, z); g.rotation.y = -a - Math.PI / 2; scene.add(g);
@@ -468,7 +468,7 @@ export function buildHQ(C) {
     const ringUI = canvas(1024, 1024, (g, w, h) => { const c = w / 2; g.translate(c, c); g.strokeStyle = '#7fd6ff'; g.fillStyle = '#7fd6ff';
       for (const [r, lw, al] of [[470, 2, 0.8], [430, 1, 0.4], [300, 1, 0.4], [210, 3, 0.9]]) { g.globalAlpha = al; g.lineWidth = lw; g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); }
       for (let i = 0; i < 120; i++) { const a = i / 120 * 6.283; g.globalAlpha = i % 10 ? 0.35 : 0.9; g.lineWidth = i % 10 ? 1 : 3; g.beginPath(); g.moveTo(Math.cos(a) * 440, Math.sin(a) * 440); g.lineTo(Math.cos(a) * (i % 10 ? 458 : 468), Math.sin(a) * (i % 10 ? 458 : 468)); g.stroke(); }
-      const names = ['MINT', 'DEAN', 'REACH', 'ACE', 'SAGE', 'RIDGE', 'ALFRED', 'CADDIE', 'VOLT', 'WARD', 'HERMES'];
+      const names = ['MINT', 'DEAN', 'REACH', 'STARK', 'SAGE', 'RIDGE', 'ALFRED', 'CADDIE', 'VOLT', 'WARD', 'HERMES'];
       g.font = '600 26px "Helvetica Neue", Helvetica'; g.textAlign = 'center';
       names.forEach((n, i) => { const a = i / names.length * 6.283 - 1.57; g.save(); g.rotate(a + 1.57); g.globalAlpha = 0.85; g.fillText(n, 0, -360); g.globalAlpha = 0.5; g.fillRect(-30, -338, 60 * (0.3 + rnd() * 0.7), 4); g.restore(); });
       g.globalAlpha = 0.12; g.beginPath(); g.arc(0, 0, 470, 0, 7); g.fill(); });
