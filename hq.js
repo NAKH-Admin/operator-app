@@ -94,7 +94,10 @@ export function buildHQ(C) {
   const pane = (z0, z1, y0, y1) => { const g = new THREE.Mesh(new THREE.PlaneGeometry(z1 - z0, y1 - y0), glassWall); g.position.set(W / 2, (y0 + y1) / 2, (z0 + z1) / 2); g.rotation.y = -Math.PI / 2; scene.add(g); };
   pane(-D / 2, DZ0, 0, TALL); pane(DZ1, D / 2, 0, TALL); pane(DZ0, DZ1, DH, TALL);
   box(0.12, 0.08, DZ1 - DZ0, darkBronze, W / 2, DH, (DZ0 + DZ1) / 2, scene, false);
-  { const dg = new THREE.Mesh(new THREE.PlaneGeometry(1.05, DH - 0.06), glassWall); dg.position.set(W / 2 + 0.56, DH / 2, DZ1 - 0.04); scene.add(dg); box(1.05, 0.04, 0.05, darkBronze, W / 2 + 0.56, DH - 0.05, DZ1 - 0.04, scene, false); box(0.04, 0.5, 0.05, brass, W / 2 + 0.95, 1.05, DZ1 - 0.02, scene, false); }
+  { // the door leaf swings on its hinge: open while someone's near the doorway, drifting nearly shut when nobody is
+      const hinge = new THREE.Group(); hinge.position.set(W / 2 + 0.03, 0, DZ1 - 0.04); hinge.userData.live = true; scene.add(hinge);
+      const dg = new THREE.Mesh(new THREE.PlaneGeometry(1.05, DH - 0.06), glassWall); dg.position.set(0.53, DH / 2, 0); hinge.add(dg); box(1.05, 0.04, 0.05, darkBronze, 0.53, DH - 0.05, 0, hinge, false); box(0.04, 0.5, 0.05, brass, 0.92, 1.05, 0.02, hinge, false);
+      if (HOB_AT) HOB_AT.terraceDoor = { hinge, at: [W / 2, (DZ0 + DZ1) / 2], open: 0, ang: 0 }; }
   roomLabel('Terrace', W / 2 + 3.4, 9.0);
   for (let z = -D / 2; z <= D / 2 + 0.01; z += 2.4) box(0.1, TALL, 0.1, darkBronze, W / 2, TALL / 2, z);
   for (const y of [0.04, 3.2, TALL]) box(0.14, 0.1, D, darkBronze, W / 2, y, 0, scene, false);
@@ -188,7 +191,20 @@ export function buildHQ(C) {
     while (inflight < 3 && wants.length) {
       const cp = camera.position; wants.sort((a, b) => Math.hypot(b.x - cp.x, b.z - cp.z) - Math.hypot(a.x - cp.x, a.z - cp.z));
       const w = wants.pop(); inflight++;
-      gl.load(`${A}m/${w.name}.glb`, (g) => { g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; for (const m of [].concat(o.material)) if (m.transmission > 0) { m.transmission = 0; m.transparent = true; m.opacity = Math.min(m.opacity, 0.35); m.depthWrite = false; } } }); g.scene.userData.bb = new THREE.Box3().setFromObject(g.scene); w.res(g.scene); inflight--; shadowDirty(); pump(); settle(); }, undefined, () => { w.res(null); inflight--; pump(); settle(); });
+      gl.load(`${A}m/${w.name}.glb`, (g) => { g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; for (const m of [].concat(o.material)) if (m.transmission > 0) { m.transmission = 0; m.transparent = true; m.opacity = Math.min(m.opacity, 0.35); m.depthWrite = false; } } }); if (CROP[w.name]) crop(g.scene, ...CROP[w.name]); g.scene.userData.bb = new THREE.Box3().setFromObject(g.scene); w.res(g.scene); inflight--; shadowDirty(); pump(); settle(); }, undefined, () => { w.res(null); inflight--; pump(); settle(); });
+    }
+  }
+  // some Poly Haven files hold several variants side by side: keep one (triangles whose centre x is in [lo, hi]) and centre it
+  const CROP = { pachira_aquatica_01: [-3.0, -1.3, 2.15] };
+  function crop(root, lo, hi, dx) {
+    root.updateMatrixWorld(true); const ms = []; root.traverse((o) => { if (o.isMesh) ms.push(o); });
+    for (const o of ms) {
+      const src = o.geometry, g = new THREE.BufferGeometry();
+      for (const k of ['position', 'normal', 'uv']) { const at = src.attributes[k]; if (!at) continue; const f = new Float32Array(at.count * at.itemSize); for (let i = 0; i < at.count; i++) for (let c = 0; c < at.itemSize; c++) f[i * at.itemSize + c] = at.getComponent(i, c); g.setAttribute(k, new THREE.BufferAttribute(f, at.itemSize)); }
+      g.applyMatrix4(o.matrixWorld); const P = g.attributes.position, idx = src.index, n = idx ? idx.count : P.count, keep = [];
+      for (let t = 0; t < n; t += 3) { const a = idx ? idx.getX(t) : t, b = idx ? idx.getX(t + 1) : t + 1, c = idx ? idx.getX(t + 2) : t + 2; const cx = (P.getX(a) + P.getX(b) + P.getX(c)) / 3; if (cx > lo && cx < hi) keep.push(a, b, c); }
+      g.setIndex(keep); g.translate(dx, 0, 0); g.computeBoundingBox(); g.computeBoundingSphere();
+      o.geometry = g; root.add(o); o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.set(1, 1, 1);
     }
   }
   function model(name, x = 0, z = 0) {
@@ -236,7 +252,7 @@ export function buildHQ(C) {
   { const bx = 19, bz = 13.4;
     box(6.4, 1.04, 0.7, walnut(3, 0.6), bx, 0.52, bz); box(6.6, 0.05, 0.85, mat.marble, bx, 1.065, bz);
     box(6.4, 0.04, 0.04, brass, bx, 0.22, bz - 0.45, scene, false);
-    for (let i = 0; i < 4; i++) put('bar_chair_round_01', bx - 2.4 + i * 1.6, 0, bz - 0.95, Math.PI);
+    for (let i = 0; i < 4; i++) put('bar_chair_round_01', bx - 2.4 + i * 1.6, 0, bz - 0.95, Math.PI + (i - 1.5) * 0.12).then((m) => m && C.loose && C.loose(m, { kind: 'stool', den: 160, fr: 0.35, tidy: 20, upright: true, ld: 2.5 }));
     const back = stone(3, 1.3); box(6.8, 2.7, 0.25, back, bx, 1.35, 15.35);
     const glowS = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffcf8a').multiplyScalar(1.4) });
     const cols = ['#5a2e1a', '#c9b37a', '#2e4a2a', '#d8e6ee', '#7a2a2a', '#b0702a'];
@@ -561,7 +577,7 @@ export function buildHQ(C) {
         g.applyMatrix4(o.matrixWorld); return g; });
       const merged = BufferGeometryUtils.mergeGeometries(geos, false); geos.forEach((g) => g.dispose());
       if (!merged) { n1 += list.length; continue; }
-      const mesh = new THREE.Mesh(merged, canon.get(key.split('#')[0])); mesh.castShadow = list[0].castShadow; mesh.receiveShadow = list[0].receiveShadow; mesh.matrixAutoUpdate = false; scene.add(mesh); n1++;
+      const mesh = new THREE.Mesh(merged, canon.get(key.split('#')[0])); mesh.castShadow = list[0].castShadow; mesh.receiveShadow = list[0].receiveShadow; mesh.matrixAutoUpdate = false; mesh.userData.mergedFrom = list.map((o) => o.uuid); scene.add(mesh); n1++;
       for (const o of list) o.parent.remove(o);
     }
     shadowDirty();

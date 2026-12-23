@@ -230,6 +230,15 @@ function chair(g, rot = 0, m = mat.leather) {
   cyl(0.28, 0.03, mat.steel, 0, 0.03, 0, p, 5);
 }
 const deferred = [];
+// ---------- loose things: light props that a passing body or a dog knocks about; the place tidies them back when nobody's
+// near. Registered while the room is built (here and in hq.js); they get Rapier bodies once physics is up, asleep at home.
+const LOOSE = { list: [], pending: [], cap: 150, awake: 0 };
+function makeLoose(obj, o = {}) { if (!obj) return obj; obj.userData.live = true; LOOSE.pending.push([obj, o]); detail(obj, o.lod); return obj; }
+const SWAY = [];
+// zone detail: small things are drawn only while the camera is on their part of the Bunker (or flying there); far zones
+// cost nothing but the room itself. near(x, z) also gates per-frame work (canvas screens) by the same rule.
+const LOD = { list: [], focus: null, r: 11, near: (x, z, r = 11) => true };
+function detail(obj, r) { if (obj) LOD.list.push({ obj, r: r || LOD.r, on: true }); return obj; }   // hanging things: { g (pivot at the ceiling), len, ax, az, vx, vz }
 const HOB_AT = {};   // the room code can move shared hobby spots (zen garden, patio) to fit its layout: { zen: [x, z], patio: [x, z] }
 function sofa(x, z, rot, m = mat.fabric2) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
@@ -490,9 +499,11 @@ function deskLamp(x, z, rotY) {
   const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), glow('#ffe2b0', 2)); bulb.position.set(0.11, 0.4, 0); g.add(bulb);
 }
 function pendant(x, z, y = 2.45, color = '#ffe2b8') {
-  cyl(0.006, 3.2 - y, mat.black, x, (3.2 + y) / 2, z, scene, 6);
-  const shade = cyl(0.05, 0.18, mat.black, x, y, z, scene, 16, 0.22);
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.2, 24), glow(color, 2.2)); disc.rotation.x = Math.PI / 2; disc.position.set(x, y - 0.091, z); scene.add(disc);
+  const g = new THREE.Group(); g.position.set(x, 3.2, z); g.userData.live = true; scene.add(g);   // pivot at the ceiling
+  cyl(0.006, 3.2 - y, mat.black, 0, (y - 3.2) / 2, 0, g, 6);
+  cyl(0.05, 0.18, mat.black, 0, y - 3.2, 0, g, 16, 0.22);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.2, 24), glow(color, 2.2)); disc.rotation.x = Math.PI / 2; disc.position.set(0, y - 3.2 - 0.091, 0); g.add(disc);
+  SWAY.push({ g, len: 3.2 - y + 0.1, ax: 0, az: 0, vx: (Math.random() - 0.5) * 0.02, vz: (Math.random() - 0.5) * 0.02 });
 }
 for (const o of OFFICES) {
   const side = o.x - OW / 2 + 0.25;
@@ -565,12 +576,12 @@ if (STYLE === 'prairie') {
 }
 
 let hqUpdate = null;
-if (HQ) hqUpdate = buildHQ({ scene, renderer, mat, box, cyl, lamp, M, OFFICES, CREW, OW, OD, W, D, BR, K, L, Q, deferred, bookshelf, art, sun, roomLabel, H, monitors, HOB_AT, camera });
+if (HQ) hqUpdate = buildHQ({ scene, renderer, mat, box, cyl, lamp, M, OFFICES, CREW, OW, OD, W, D, BR, K, L, Q, deferred, bookshelf, art, sun, roomLabel, H, monitors, HOB_AT, camera, loose: makeLoose });
 
 // ---------- click an agent or their office: a glass panel with what they're doing ----------
 const pickables = [];
 for (const o of OFFICES) { const m = scene.children.find((c) => c.isMesh && Math.abs(c.position.x - o.x) < 0.01 && Math.abs(c.position.z - o.z) < 0.01 && c.position.y < 0.02); if (m) { m.userData.agent = o.id; pickables.push(m); } }
-const FROZEN = HQ && hqUpdate.freeze ? hqUpdate.freeze([...pickables, ...Object.values(monitors).flat(), ...Object.values(wallScreens), holo, beam]) : null;
+const FROZEN = HQ && hqUpdate.freeze && !location.hash.includes("nofreeze") ? hqUpdate.freeze([...pickables, ...Object.values(monitors).flat(), ...Object.values(wallScreens), holo, beam]) : null;
 if (window.__B) window.__B.frozen1 = FROZEN;
 // a third pass once everything (hobby spots, games, the Den, the patio, streamed furniture) exists: anything that moved
 // between two looks, anything small (balls, darts, toys), and anything flagged live stays as it is; the rest merges.
@@ -954,6 +965,12 @@ function relaxHands(p) {
 // at the desk: the library's seated loop, with a little life in the hands and head
 function typeAtDesk(p, t) {
   const b = p.bones; if (!b.hand_l) return;
+  if (p.anchor && p.anchor.kind === 'desk' && !p.settle && p.state === 'working') {
+    const tap = (k) => Math.max(0, Math.sin(t * 11 + k)) * 0.012;
+    reach(p, 'l', loc(p, 0.16, 1.035 + tap(0), 0.6), elbowOut(p, 'l', 0.75, 0));
+    const mx = Math.sin(t * 0.7) * 0.03 + Math.sin(t * 2.3) * 0.012, mz = Math.cos(t * 0.9) * 0.025;
+    reach(p, 'r', loc(p, -0.32 + mx, 1.03, 0.56 + mz), elbowOut(p, 'r', 0.75, 0));
+  }
   b.hand_l.rotateZ(Math.sin(t * 10.5) * 0.06); b.hand_r.rotateZ(Math.sin(t * 9.3 + 1.7) * 0.06);
   if (b.Head) b.Head.rotateY(Math.sin(t * 0.5) * 0.08);
 }
@@ -965,6 +982,26 @@ const armFwd = (p, s, a) => p.bones['upperarm_' + s]?.rotateZ(s === 'r' ? -a : a
 const armOut = (p, s, a) => p.bones['upperarm_' + s]?.rotateX(s === 'r' ? -a : a);
 const elbow = (p, s, a) => p.bones['lowerarm_' + s]?.rotateZ(s === 'r' ? a : -a);
 const lean = (p, a) => p.bones.spine_02?.rotateX(a);
+// ---------- two-bone arm IK: a hand onto a point in the world, the elbow bending toward a pole. Runs after the clip and
+// the FK pose, so the body language stays and only the arm is solved. w blends from the posed hand (0) to the target (1).
+const _ik = { s: new THREE.Vector3(), e: new THREE.Vector3(), w: new THREE.Vector3(), t: new THREE.Vector3(), n: new THREE.Vector3(), u: new THREE.Vector3(), e2: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3(), q: new THREE.Quaternion(), pq: new THREE.Quaternion(), bq: new THREE.Quaternion() };
+function turnBone(bone, from, to) { _ik.q.setFromUnitVectors(from, to); bone.getWorldQuaternion(_ik.bq); bone.parent.getWorldQuaternion(_ik.pq); bone.quaternion.copy(_ik.pq.invert().multiply(_ik.q.multiply(_ik.bq))); bone.updateMatrixWorld(true); }
+function reach(p, side, target, pole, w = 1) {
+  const B = p.bones || {}, up = B['upperarm_' + side], lo = B['lowerarm_' + side], hd = B['hand_' + side]; if (!up || !lo || !hd || w <= 0) return;
+  up.updateMatrixWorld(true);
+  const S = up.getWorldPosition(_ik.s), E = lo.getWorldPosition(_ik.e), W = hd.getWorldPosition(_ik.w), a = S.distanceTo(E), b = E.distanceTo(W);
+  const T = _ik.t.copy(W).lerp(target, Math.min(1, w)), d = Math.min(a + b - 1e-3, Math.max(Math.abs(a - b) + 1e-3, S.distanceTo(T)));
+  const n = _ik.n.subVectors(T, S).normalize(), u = _ik.u.subVectors(pole, S); u.addScaledVector(n, -u.dot(n)); if (u.lengthSq() < 1e-8) u.set(0, -1, 0); u.normalize();
+  const ca = (a * a + d * d - b * b) / (2 * a * d), sa = Math.sqrt(Math.max(0, 1 - ca * ca));
+  const E2 = _ik.e2.copy(S).addScaledVector(n, ca * a).addScaledVector(u, sa * a);
+  turnBone(up, _ik.a.subVectors(E, S).normalize(), _ik.b.subVectors(E2, S).normalize());
+  lo.getWorldPosition(E); hd.getWorldPosition(W); const T2 = _ik.e2.copy(S).addScaledVector(n, d);
+  turnBone(lo, _ik.a.subVectors(W, E).normalize(), _ik.b.subVectors(T2, E).normalize());
+}
+// a point in the body's frame: lx toward the left hand side, y up from the feet, lz forward
+const loc = (p, lx, y, lz, out = new THREE.Vector3()) => { const r = p.model.rotation.y, c = Math.cos(r), s = Math.sin(r); return out.set(p.model.position.x + lx * c + lz * s, p.model.position.y + y, p.model.position.z - lx * s + lz * c); };
+const _pl = new THREE.Vector3(), _pr = new THREE.Vector3();
+const elbowOut = (p, side, y = 0.7, back = -0.3) => loc(p, side === 'l' ? 0.7 : -0.7, y, back, side === 'l' ? _pl : _pr);
 const canvasTex = (w, h, draw) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; };
 const HOB = {};          // per agent: where to stand, which way to face, the loop to play, a pose and a prop animation
 const hobbyFx = [];      // prop animations that run all the time
@@ -991,7 +1028,7 @@ async function startPhysics() {
     for (const p of Object.values(people)) { const b = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(p.model.position.x, 0.85, p.model.position.z)); world.createCollider(R.ColliderDesc.capsule(0.55, PERSON_R * 0.9).setFriction(0.3), b); PHYS.kin.set(p, { b, y: 0.85 }); }
     for (const d of dogs) { const r = d.rad || (0.08 + d.h * 0.42); const b = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(d.g.position.x, d.h * 0.6, d.g.position.z)); world.createCollider(R.ColliderDesc.ball(r * 0.8), b); PHYS.kin.set(d, { b, y: d.h * 0.6, dog: true }); }
     for (const f of PHYS.pre) f(R, world);
-    PHYS.ready = true;
+    PHYS.ready = true; PHYS.t0 = performance.now();
     // every fixed thing in the room collides: walls, glass, desks, counters, furniture (trimesh from the real geometry,
     // a box for very heavy meshes). Small or thin things (balls, darts, bills, cues) are left to their own bodies.
     PHYS.done = new Set(); PHYS.staticN = 0;
@@ -1004,10 +1041,12 @@ async function startPhysics() {
         const g = o.geometry; if (!g || !g.attributes.position) return;
         bb.setFromObject(o); bb.getSize(sz); const mn = Math.min(sz.x, sz.y, sz.z), mx = Math.max(sz.x, sz.y, sz.z);
         PHYS.done.add(o.uuid);
-        if (mx < 0.25 || (mn < 0.04 && mx < 1.2)) return;
+        // a merge of pieces that already have colliders adds nothing (its pieces were done before the freeze)
+        const from = o.userData.mergedFrom; if (from && from.every((u) => PHYS.done.has(u))) return;
+        if (!from && (mx < 0.25 || (mn < 0.04 && mx < 1.2))) return;
         const pos = g.attributes.position, n = pos.count;
         let desc;
-        if (n > 60000) { const c = bb.getCenter(v); desc = R.ColliderDesc.cuboid(sz.x / 2, sz.y / 2, sz.z / 2).setTranslation(c.x, c.y, c.z); }
+        if (n > 60000 && !from && mx < 3) { const c = bb.getCenter(v); desc = R.ColliderDesc.cuboid(sz.x / 2, sz.y / 2, sz.z / 2).setTranslation(c.x, c.y, c.z); }
         else {
           const vs = new Float32Array(n * 3); for (let i = 0; i < n; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); vs[i * 3] = v.x; vs[i * 3 + 1] = v.y; vs[i * 3 + 2] = v.z; }
           let ix; if (g.index) ix = new Uint32Array(g.index.array); else { ix = new Uint32Array(n); for (let i = 0; i < n; i++) ix[i] = i; }
@@ -1021,7 +1060,57 @@ async function startPhysics() {
     if (window.__B) window.__B.phys = PHYS;
   } catch (e) { console.warn('physics unavailable, using simple motion', e); }
 }
+const _lv = new THREE.Vector3(), _lq = new THREE.Quaternion(), _lb = new THREE.Box3(), _lm = new THREE.Matrix4();
+function looseBody(obj, o) {
+  const R = PHYS.R; if (obj.parent && obj.parent !== scene) scene.attach(obj);
+  obj.updateMatrixWorld(true); _lm.copy(obj.matrixWorld).invert(); const box = new THREE.Box3();
+  obj.traverse((m) => { if (!m.isMesh || !m.geometry) return; if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); _lb.copy(m.geometry.boundingBox).applyMatrix4(new THREE.Matrix4().multiplyMatrices(_lm, m.matrixWorld)); box.union(_lb); });
+  if (box.isEmpty()) return null;
+  const sc = obj.scale.x, size = box.getSize(new THREE.Vector3()).multiplyScalar(sc), off = box.getCenter(new THREE.Vector3()).multiplyScalar(sc);
+  const c = off.clone().applyQuaternion(obj.quaternion).add(obj.position), q = obj.quaternion;
+  const b = PHYS.world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(c.x, c.y, c.z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }).setLinearDamping(o.ld ?? 1.2).setAngularDamping(o.ad ?? 2.5).setCanSleep(true));
+  if (o.upright) b.setEnabledRotations(false, true, false, false);   // stools and chairs slide and turn when shoved; they don't topple
+  const hx = Math.max(0.01, size.x / 2 - 0.004), hy = Math.max(0.01, size.y / 2 - 0.004), hz = Math.max(0.01, size.z / 2 - 0.004);
+  const shape = o.shape === 'ball' ? R.ColliderDesc.ball(Math.max(hx, hy, hz)) : o.shape === 'cyl' ? R.ColliderDesc.cylinder(hy, Math.max(hx, hz)) : R.ColliderDesc.cuboid(hx, hy, hz);
+  PHYS.world.createCollider(shape.setDensity(o.den ?? 300).setFriction(o.fr ?? 0.7).setRestitution(o.rest ?? 0.1), b);
+  b.sleep();
+  return { obj, b, off, home: { p: obj.position.clone(), q: obj.quaternion.clone() }, quiet: 0, tidy: null, after: o.tidy ?? 12, kind: o.kind || '' };
+}
+function stepLoose(dt, now) {
+  if (LOOSE.pending.length && now - (PHYS.t0 || now) > 16000) { for (const [obj, o] of LOOSE.pending.splice(0)) { const k = looseBody(obj, o); if (k) LOOSE.list.push(k); } }
+  const checkNear = (LOOSE._n = (LOOSE._n || 0) + 1) % 15 === 0;
+  for (const k of LOOSE.list) {
+    const { b, obj } = k;
+    if (k.tidy) {   // walked back to where it lives, as if someone straightened up
+      const t = Math.min(1, (now - k.tidy.t0) / 1400), e = t * t * (3 - 2 * t);
+      obj.position.lerpVectors(k.tidy.p, k.home.p, e); obj.quaternion.slerpQuaternions(k.tidy.q, k.home.q, e);
+      if (t >= 1) { const c = k.off.clone().applyQuaternion(k.home.q).add(k.home.p), q = k.home.q; b.setTranslation(c, false); b.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, false); b.setLinvel({ x: 0, y: 0, z: 0 }, false); b.setAngvel({ x: 0, y: 0, z: 0 }, false); b.setBodyType(PHYS.R.RigidBodyType.Dynamic, false); b.sleep(); k.tidy = null; k.quiet = 0; }
+      continue;
+    }
+    if (b.isSleeping() && !k.moved) continue;
+    const r = b.rotation(), t = b.translation(); obj.quaternion.set(r.x, r.y, r.z, r.w); obj.position.copy(_lv.copy(k.off).applyQuaternion(obj.quaternion).negate().add(t));
+    const away = obj.position.distanceTo(k.home.p) > 0.04 || obj.quaternion.angleTo(k.home.q) > 0.1; k.moved = away || !b.isSleeping();
+    if (!away) { k.quiet = 0; continue; }
+    if (checkNear) { k.near = false; for (const p of Object.values(people)) if (p.model.visible && Math.hypot(p.model.position.x - obj.position.x, p.model.position.z - obj.position.z) < 1.0) { k.near = true; break; } if (!k.near) for (const d of dogs) if (Math.hypot(d.g.position.x - obj.position.x, d.g.position.z - obj.position.z) < 0.9) { k.near = true; break; } }
+    const v = b.linvel(); k.quiet = !k.near && Math.hypot(v.x, v.y, v.z) < 0.05 ? k.quiet + dt : 0;
+    if (k.quiet > k.after || t.y < -2) { b.setBodyType(PHYS.R.RigidBodyType.KinematicPositionBased, false); k.tidy = { t0: now, p: obj.position.clone(), q: obj.quaternion.clone() }; }
+  }
+  // never more than LOOSE.cap bodies awake in the whole world: past it, the loose things farthest from the camera nap first
+  if (checkNear) { let n = 0; PHYS.world.bodies.forEach((bb) => { if (bb.isDynamic() && !bb.isSleeping()) n++; }); LOOSE.awake = n;
+    if (n > LOOSE.cap) { const far = LOOSE.list.filter((k) => !k.tidy && !k.b.isSleeping()).sort((a, c) => c.obj.position.distanceToSquared(camera.position) - a.obj.position.distanceToSquared(camera.position)); for (const k of far) { if (n <= LOOSE.cap) break; k.b.sleep(); n--; } } }
+}
+// hanging lamps: a damped pendulum each, nudged by the odd draught and by anyone walking underneath
+function stepSway(dt) {
+  for (const s of SWAY) {
+    const w2 = 9.81 / s.len;
+    if (Math.random() < dt * 0.15) { s.vx += (Math.random() - 0.5) * 0.03; s.vz += (Math.random() - 0.5) * 0.03; }
+    if ((s._t = (s._t || 0) + dt) > 0.25) { s._t = 0; for (const p of Object.values(people)) { if (!p.model.visible || !p.vel) continue; const dx = p.model.position.x - s.g.position.x, dz = p.model.position.z - s.g.position.z; if (dx * dx + dz * dz < 0.5) { s.vx += -p.vel.z * 0.01; s.vz += p.vel.x * 0.01; } } }
+    s.vx += (-w2 * s.ax - 0.6 * s.vx) * dt; s.vz += (-w2 * s.az - 0.6 * s.vz) * dt; s.ax += s.vx * dt; s.az += s.vz * dt;
+    s.g.rotation.set(s.ax, 0, s.az);
+  }
+}
 function stepPhysics(dt) {
+  stepSway(dt);
   if (!PHYS.ready) return;
   for (const p of Object.values(people)) if (!PHYS.kin.has(p)) { const b = PHYS.world.createRigidBody(PHYS.R.RigidBodyDesc.kinematicPositionBased().setTranslation(p.model.position.x, 0.85, p.model.position.z)); PHYS.world.createCollider(PHYS.R.ColliderDesc.capsule(0.55, PERSON_R * 0.9).setFriction(0.3), b); PHYS.kin.set(p, { b, y: 0.85 }); }
   for (const d of dogs) if (!PHYS.kin.has(d)) { const r = d.rad || (0.08 + d.h * 0.42); const b = PHYS.world.createRigidBody(PHYS.R.RigidBodyDesc.kinematicPositionBased().setTranslation(d.g.position.x, d.h * 0.6, d.g.position.z)); PHYS.world.createCollider(PHYS.R.ColliderDesc.ball(r * 0.8), b); PHYS.kin.set(d, { b, y: d.h * 0.6, dog: true }); }
@@ -1032,8 +1121,18 @@ function stepPhysics(dt) {
     PHYS.world.step(); PHYS.acc -= 1 / 60;
   }
   for (const f of PHYS.fx) f.sync && f.sync();
+  stepLoose(dt, performance.now());
 }
 { const tryStart = () => (Object.keys(people).length ? startPhysics() : setTimeout(tryStart, 1000)); setTimeout(tryStart, 2500); }
+// many meshes sharing one geometry and material under a group -> one InstancedMesh each (same look, a draw call apiece)
+function instancify(root) {
+  root.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), groups = new Map();
+  root.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !Array.isArray(o.material)) { const k = o.geometry.uuid + o.material.uuid; (groups.get(k) || groups.set(k, []).get(k)).push(o); } });
+  for (const list of groups.values()) { if (list.length < 4) continue;
+    const im = new THREE.InstancedMesh(list[0].geometry, list[0].material, list.length); im.castShadow = list[0].castShadow; im.receiveShadow = list[0].receiveShadow;
+    list.forEach((o, i) => { im.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); o.parent.remove(o); });
+    im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); root.add(im); }
+}
 function spotGroup(x, z, rot = 0) { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g); return g; }
 // put a prop on a bone, placed where it should sit on the rest pose (world metres, model at the origin facing +z)
 function onBone(model, boneName, obj, at) {
@@ -1154,7 +1253,10 @@ function addHobbySpots() {
         lean(p, 0.28); armFwd(p, 'r', 1.05); armFwd(p, 'l', 1.05); elbow(p, 'r', 0.2); elbow(p, 'l', 0.1);
         if (sw < 0) { armOut(p, 'r', -sw * 0.55); p.bones.upperarm_l?.rotateY(sw * 0.45); } else { armOut(p, 'l', sw * 0.55); p.bones.upperarm_r?.rotateY(-sw * 0.45); }
         p.swingAngle = sw;
-      } };
+      },
+      ik: (p) => { const sw = p.swingAngle || 0, top = Math.abs(Math.sin(sw)), r = 0.6 - 0.2 * top, cy = 1.3 + 0.12 * top;   // the hands wrap in toward the shoulder at the top of the swing
+        const grip = loc(p, r * Math.sin(sw), cy - r * Math.cos(sw), 0.28 - 0.08 * top);
+        reach(p, 'l', loc(p, r * Math.sin(sw), cy + 0.04 - r * Math.cos(sw), 0.28 - 0.08 * top), elbowOut(p, 'l', 0.9, -0.1)); reach(p, 'r', grip, elbowOut(p, 'r', 0.8, 0)); } };
     // the club is in his hands; at impact the ball is launched for real and hits the screen
     PHYS.pre.push(() => { PHYS.fixed(2.1, 1.25, 0.05, g.position.x, 1.45, g.position.z - 3.06, 0, 0.35, 0.4); });
     const GOLF = { last: -1, flash: 0 }; let gb = null; const _l = new THREE.Vector3(), _r = new THREE.Vector3();
@@ -1162,7 +1264,7 @@ function addHobbySpots() {
       const p = people.coach, active = on.coach;
       club.visible = active;
       const ph = (t % 3.6) / 3.6, cyc = Math.floor(t / 3.6);
-      if (active && p) { handWorld(p, 'l', _l); handWorld(p, 'r', _r); const mid = _l.add(_r).multiplyScalar(0.5); g.worldToLocal(mid); club.position.copy(mid); club.rotation.set((p.swingAngle || 0) * 1.05, 0, 0); }
+      if (active && p) { handWorld(p, 'l', _l); handWorld(p, 'r', _r); const mid = _l.add(_r).multiplyScalar(0.5); const sw = p.swingAngle || 0, ctr = loc(p, 0, 1.3, 0.28), dir = mid.clone().sub(ctr).normalize().add(loc(p, 0, 0, 0.9 * Math.max(0, Math.cos(sw))).sub(p.model.position)).add(new THREE.Vector3(0, 1.6 * Math.max(0, Math.abs(Math.sin(sw)) - 0.25), 0)).add(loc(p, 0, 0, -0.9 * Math.max(0, Math.abs(Math.sin(sw)) - 0.25)).sub(p.model.position)).normalize(); g.worldToLocal(mid); club.position.copy(mid); club.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir); }
       const gx = g.position.x + 0.6, gz = g.position.z + 0.2;
       if (PHYS.ready) {
         if (!gb) gb = PHYS.dyn(PHYS.R.ColliderDesc.ball(0.022), gx, 0.03, gz, { ld: 0.12, ad: 0.6, rest: 0.4, ccd: true, den: 1.1 });
@@ -1185,10 +1287,11 @@ function addHobbySpots() {
     ladder.position.set(1.8, 0, -0.7); ladder.rotation.x = -0.18; g.add(ladder);
     const dust = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(90), 3)), new THREE.PointsMaterial({ color: '#e8cfa3', size: 0.025, transparent: true, opacity: 0 })); g.add(dust);
     HOB.properties = { at: [9.36, -7.78], face: Math.PI, clip: 'idle',
+      ik: (p, t) => { const k = Math.sin(t * 5.5); reach(p, 'r', g.localToWorld(new THREE.Vector3(0.2, 1.0, 0.18 + k * 0.15)), elbowOut(p, 'r', 0.9, -0.4)); reach(p, 'l', g.localToWorld(new THREE.Vector3(-0.3, 0.87, 0.02)), elbowOut(p, 'l', 1.0, 0)); },
       pose: (p, t) => { lean(p, 0.42); const k = Math.sin(t * 5.5); armFwd(p, 'r', 0.75 + k * 0.28); elbow(p, 'r', 1.05 - k * 0.5); armOut(p, 'r', 0.08); armFwd(p, 'l', 0.95); armOut(p, 'l', -0.25); elbow(p, 'l', 0.55); p.bones.Head?.rotateX(0.3); } };
     hobbyFx.push((t, on) => {
       const rp = people.properties;
-      if (on.properties && rp) { const h = handWorld(rp, 'r').clone(); g.worldToLocal(h); saw.position.copy(h); saw.rotation.set(0.25 + Math.sin(t * 5.5) * 0.05, 0, 0); dust.position.set(h.x, 0, h.z - 0.62); }
+      if (on.properties && rp) { const h = handWorld(rp, 'r').clone(); g.worldToLocal(h); saw.position.copy(h).add(new THREE.Vector3(0, -0.02, -0.02)); saw.rotation.set(0.32, 0, 0); dust.position.set(h.x, 0, h.z - 0.62); }
       else { saw.position.set(0.2, 0.9, 0.05); saw.rotation.set(Math.PI / 2, 0, 0); }
       dust.material.opacity = on.properties ? 0.8 : 0;
       const a = dust.geometry.attributes.position.array;
@@ -1223,8 +1326,11 @@ function addHobbySpots() {
       ['#1b1b1b', '44px "Segoe Print", "Comic Sans MS", cursive', '1. Muscles: origin + insertion', 70, 180], ['#1b1b1b', '44px "Segoe Print", "Comic Sans MS", cursive', '2. Effleurage, petrissage', 70, 250],
       ['#1b1b1b', '44px "Segoe Print", "Comic Sans MS", cursive', '3. Always ask before deep work', 70, 320], ['#b3261e', 'bold 52px "Segoe Print", "Comic Sans MS", cursive', 'Quiz Friday!', 620, 470]];
     let shown = -1;
-    HOB.nakh = { at: [-8.76, -8.25], face: Math.PI + 0.35, clip: 'idle',
-      pose: (p, t) => { armFwd(p, 'r', 1.55 + Math.sin(t * 3) * 0.12); armOut(p, 'r', 0.25 + Math.sin(t * 5) * 0.08); elbow(p, 'r', 0.45); } };
+    HOB.nakh = { at: [-9.05, -8.5], face: Math.PI + 0.35, clip: 'idle',
+      pose: (p, t) => { armFwd(p, 'r', 1.4); armOut(p, 'r', 0.2); elbow(p, 'r', 0.45); lean(p, 0.06);
+        const L = Math.floor((t * 0.35) % (lines.length + 2)), row = Math.min(L, lines.length - 1), f = (t * 0.35) % 1, ln = lines[row];
+        const bx = -1.18 + (ln[3] + f * Math.min(900, ln[2].length * 26)) / 1024 * 2.36, by = 1.45 + 0.63 - ln[4] / 560 * 1.26 + 0.03 + Math.sin(t * 19) * 0.012;
+        const tgt = g.localToWorld(new THREE.Vector3(bx, by, 0.06 + Math.max(0, Math.sin(t * 7)) * 0.015)); reach(p, 'r', tgt, elbowOut(p, 'r', 0.9, -0.2), L < lines.length ? 1 : 0.4); } };
     hobbyFx.push((t, on) => {
       const want = on.nakh ? Math.floor((t * 0.35) % (lines.length + 2)) : lines.length;
       if (want === shown) return; shown = want;
@@ -1241,7 +1347,7 @@ function addHobbySpots() {
     const chart = canvasTex(800, 400, (c, w, h) => { c.fillStyle = '#0b1220'; c.fillRect(0, 0, w, h); c.strokeStyle = '#c9a4ff'; c.lineWidth = 8; c.beginPath(); for (let i = 0; i <= 20; i++) c.lineTo(i * 40, h * 0.85 - i * 14 - Math.sin(i) * 25); c.stroke(); c.fillStyle = '#7fd1a3'; c.font = 'bold 64px sans-serif'; c.fillText('KAY · DEAL ✓', 40, 90); });
     const mon = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.65), new THREE.MeshStandardMaterial({ map: chart, emissive: '#fff', emissiveMap: chart, emissiveIntensity: 0.8 })); mon.position.set(0, 1.55, -0.15); mon.rotation.y = Math.PI; g.add(mon);
     box(1.34, 0.69, 0.03, M('#0c0c0e', 0.4, 0.5), 0, 1.55, -0.12, g);
-    HOB.kay = { at: [-4.1, -8.6], face: 0, clip: 'idle', pace: [[-4.4, -8.6], [-1.8, -8.6]],
+    HOB.kay = { at: [-3.1, -8.75], face: Math.PI, clip: 'idle', pace: [[-4.4, -8.6], [-1.8, -8.6]], ik: (p) => phoneEar(p),
       pose: (p, t) => { armOut(p, 'r', 0.55); armFwd(p, 'r', 0.75); elbow(p, 'r', 2.25); } };
   }
   // --- Ward: the security console. A wall of little screens, arms crossed, a beacon slowly turning
@@ -1272,7 +1378,9 @@ function addHobbySpots() {
     const signTex = canvasTex(128, 160, (c, w, h) => { c.fillStyle = '#ffd400'; c.fillRect(0, 0, w, h); c.fillStyle = '#111'; c.font = 'bold 22px sans-serif'; c.fillText('CAUTION', 14, 38); c.font = 'bold 18px sans-serif'; c.fillText('WET', 42, 110); c.fillText('FLOOR', 30, 134); c.beginPath(); c.moveTo(64, 50); c.lineTo(88, 88); c.lineTo(40, 88); c.fill(); });
     const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.6, side: THREE.DoubleSide });
     for (const s of [-1, 1]) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.6), signMat); pl.position.set(0.55, 0.3, 0.45 + s * 0.08); pl.rotation.x = s * 0.25; pl.rotation.y = Math.PI / 2 + 0.6; g.add(pl); }
-    HOB.home = { at: [-7, -4.6], face: 0, clip: 'walk', loop: [[-7, -4.6], [7, -4.6], [10.2, -0.3], [7, 4.6], [-7, 4.6], [-10.2, -0.3]], slow: 0.75,
+    HOB.home = { at: [-7, -4.6], face: 0, clip: 'walk',
+      ik: (p, t) => { const v = p.vac; if (!v || !v.visible) return; v.position.z = Math.sin(t * 2.4) * 0.1; v.updateMatrixWorld(true);
+        reach(p, 'r', v.localToWorld(new THREE.Vector3(0, 1.01, 0.228)), elbowOut(p, 'r', 0.8, -0.3)); reach(p, 'l', v.localToWorld(new THREE.Vector3(0.02, 0.85, 0.315)), elbowOut(p, 'l', 0.8, -0.3)); }, loop: [[-7, -4.6], [7, -4.6], [10.2, -0.3], [7, 4.6], [-7, 4.6], [-10.2, -0.3]], slow: 0.75,
       pose: (p, t) => { armFwd(p, 'r', 0.3); elbow(p, 'r', 0.95); armFwd(p, 'l', 0.25); elbow(p, 'l', 1.0); } };
   }
   // --- Hermes: a giant pigeonhole sorting wall (in the Mailroom when the room code says where: CREW.mail.wall). Envelopes fly from his hands into the slots; now and then a paper plane sails off.
@@ -1347,6 +1455,12 @@ function addHobbySpots() {
 }
 const ZEN = { seats: [] };
 addHobbySpots();
+// what each hobby spot is used for: the facing check aims every body at it
+{ const U = { chief: [0, -0.3], systems: [-11.2, 8.52], properties: [9.36, -8.4], growth: [1.9, -9.45], nakh: [-9.36, -8.95], kay: [-3.1, -9.4], guardian: [12.04, 2.4] };
+  for (const [id, u] of Object.entries(U)) if (HOB[id]) HOB[id].use = u;
+  if (HOB.coach) { HOB.coach.use = [21.1, -15.4]; HOB.coach.side = 'left'; }
+  if (HOB.mail) { const W = CREW.mail.wall || [16.9, -8.6, -Math.PI / 2]; HOB.mail.use = [W[0], W[1]]; }
+  ZEN.use = [(HOB_AT.zen || [18.6, 12.6])[0], (HOB_AT.zen || [18.6, 12.6])[1] + 0.2]; }
 
 // ---------- the patio nook by the front windows: a smoke break spot for Volt (Caddie drops by after the sim) ----------
 const PATIO = { seats: [] };
@@ -1361,6 +1475,7 @@ const PATIO = { seats: [] };
     for (const s of [-1, 1]) box(0.06, 0.38, 0.7, M('#1b1d22', 0.5, 0.5), s * 0.36, 0.19, 0, c);
   };
   loungeChair(-1.15); loungeChair(1.15);
+  PATIO.use = [PAT[0] + 5, PAT[1]];   // the chairs look out over the terrace edge
   PATIO.seats = [{ at: [PAT[0] - 0.12, PAT[1] - 1.15], face: Math.PI / 2, taken: null, dy: -0.1, who: 'systems' }, { at: [PAT[0] - 0.12, PAT[1] + 1.15], face: Math.PI / 2, taken: null, dy: -0.1, who: 'coach' }];
   cyl(0.2, 0.03, M('#e8e2d6', 0.4), 0.0, 0.5, 0.0, g, 20); cyl(0.03, 0.5, M('#9aa0a8', 0.4, 0.7), 0, 0.25, 0, g, 8);
   cyl(0.06, 0.03, M('#3a3d42', 0.4, 0.6), 0.05, 0.53, 0.03, g, 14);                                            // ashtray
@@ -1370,16 +1485,17 @@ const PATIO = { seats: [] };
     box(0.46, 0.42, 0.46, M('#2c2a28', 0.7), 0, 0.21, 0, pot); box(0.42, 0.03, 0.42, M('#3b2a1e', 1), 0, 0.42, 0, pot);
     const leafM = M('#4f8f3a', 0.85, 0, { side: THREE.DoubleSide }), stemM = M('#5d7a35', 0.9);
     const finger = new THREE.Shape(); finger.moveTo(0, 0); for (let i = 0; i <= 10; i++) { const t = i / 10, w = Math.sin(t * Math.PI) * 0.018 * (1 - t * 0.3); finger.lineTo(w + (i % 2 ? 0.004 : 0), t * 0.16); } for (let i = 10; i >= 0; i--) { const t = i / 10, w = Math.sin(t * Math.PI) * 0.018 * (1 - t * 0.3); finger.lineTo(-w - (i % 2 ? 0.004 : 0), t * 0.16); }
-    const fg = new THREE.ShapeGeometry(finger);
+    const fg = new THREE.ShapeGeometry(finger), STEMG = new THREE.CylinderGeometry(0.005, 0.007, 1, 5);
     const fan = (sc) => { const f = new THREE.Group(); [-1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2].forEach((a, i) => { const m = new THREE.Mesh(fg, leafM); const l = 1 - Math.abs(a) * 0.32; m.scale.set(1, l, 1); m.rotation.z = a; f.add(m); }); f.scale.setScalar(sc); return f; };
     cyl(0.014, 1.1, stemM, 0, 0.97, 0, pot, 6);
     // a bushy cone: wide fan leaves low down, smaller and tighter toward the top cola
     for (let k = 0; k < 9; k++) { const y = 0.5 + k * 0.1, n = 6, reach = 0.32 * (1 - k / 10) + 0.04, sc = 2.6 * (1 - k * 0.07);
       for (let j = 0; j < n; j++) { const a = j / n * Math.PI * 2 + k * 0.55; const br = new THREE.Group(); br.position.set(0, y, 0); br.rotation.y = a; pot.add(br);
-        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.007, reach, 5), stemM); st.rotation.z = Math.PI / 2 - 0.35; st.position.set(reach * 0.47, reach * 0.16, 0); br.add(st);
+        const st = new THREE.Mesh(STEMG, stemM); st.scale.y = reach; st.rotation.z = Math.PI / 2 - 0.35; st.position.set(reach * 0.47, reach * 0.16, 0); br.add(st);
         const lf = fan(sc); lf.position.set(reach, reach * 0.32, 0); lf.rotation.set(-1.2, Math.PI / 2, 0.15, 'YXZ'); br.add(lf); } }
     for (let i = 0; i < 4; i++) { const top = fan(1.6 - i * 0.2); top.position.y = 1.38 + i * 0.03; top.rotation.set(-0.5, i * 1.6, 0, 'YXZ'); pot.add(top); }
     const cola = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.16, 8), M('#6f9a3f', 0.95)); cola.position.y = 1.5; pot.add(cola);
+    instancify(pot); pot.userData.live = true; detail(pot, 14);   // ~420 leaves become two instanced draws, drawn only when you're out here
   }
   for (const [x, z, sc] of [[-0.75, 2.4, 0.8]]) {                                                               // an ordinary planter
     const p = new THREE.Group(); p.position.set(x, 0, z); p.scale.setScalar(sc); g.add(p);
@@ -1387,8 +1503,8 @@ const PATIO = { seats: [] };
     for (const [fx, fy, fz, r] of [[0, 0.75, 0, 0.3], [0.12, 0.95, 0.05, 0.22], [-0.1, 0.9, -0.08, 0.2], [0.02, 1.12, 0, 0.16]]) { const f = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), M('#3f7a3a', 0.9)); f.position.set(fx, fy, fz); f.castShadow = true; p.add(f); }
   }
   const postM = M('#1b1d22', 0.5, 0.5); cyl(0.03, 2.5, postM, 0.95, 1.25, -2.6, g, 8); cyl(0.03, 2.5, postM, 0.95, 1.25, 2.6, g, 8);
-  const bulbs = [];
-  for (let i = 0; i <= 16; i++) { const k = i / 16; const b = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshStandardMaterial({ color: '#ffe2a8', emissive: '#ffcf80', emissiveIntensity: 2 })); b.position.set(0.95 - Math.sin(k * Math.PI) * 0.6, 2.45 - Math.sin(k * Math.PI) * 0.35, -2.6 + k * 5.2); g.add(b); bulbs.push(b); }
+  const bulbs = [], bulbG = spotGroup(PAT[0], PAT[1]);   // their own group: swaying bulbs mustn't keep the whole patio (and every leaf of the plant) out of the merge
+  for (let i = 0; i <= 16; i++) { const k = i / 16; const b = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshStandardMaterial({ color: '#ffe2a8', emissive: '#ffcf80', emissiveIntensity: 2 })); b.position.set(0.95 - Math.sin(k * Math.PI) * 0.6, 2.45 - Math.sin(k * Math.PI) * 0.35, -2.6 + k * 5.2); bulbG.add(b); bulbs.push(b); }
   const glowL = new THREE.PointLight('#ffcf94', 1.0, 5, 2); glowL.position.set(0.3, 2.0, 0); g.add(glowL);
   // a little ember in hand and soft smoke wisps
   const puffTex = canvasTex(64, 64, (c) => { const gr = c.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(235,235,240,0.7)'); gr.addColorStop(1, 'rgba(235,235,240,0)'); c.fillStyle = gr; c.fillRect(0, 0, 64, 64); });
@@ -1403,7 +1519,9 @@ const PATIO = { seats: [] };
     cyl(0.012, 0.95, M('#4a6a2e', 0.8), 0, 0.82, 0, pot, 6);
     for (let i = 0; i < 16; i++) { const y = 0.45 + i * 0.055, a = i * 2.4, r = 0.24 - i * 0.011; const lf = new THREE.Mesh(new THREE.PlaneGeometry(0.3 - i * 0.01, 0.3 - i * 0.01), leafM); lf.position.set(Math.cos(a) * r * 0.5, y, Math.sin(a) * r * 0.5); lf.rotation.set(-0.9, a, 0); pot.add(lf); } }
   hobbyFx.push((t, on, dt) => {
-    bulbs.forEach((b, i) => { b.material.emissiveIntensity = 1.6 + Math.sin(t * 1.5 + i) * 0.4; });
+    // outdoors: the string sways in the breeze, most in the middle of the span where it sags
+    const gust = Math.sin(t * 0.7) * 0.6 + Math.sin(t * 1.9 + 1.3) * 0.3 + Math.sin(t * 4.1) * 0.1;
+    bulbs.forEach((b, i) => { b.material.emissiveIntensity = 1.6 + Math.sin(t * 1.5 + i) * 0.4; const k = Math.sin((i / 16) * Math.PI); if (!b.userData.base) b.userData.base = b.position.clone(); b.position.set(b.userData.base.x + gust * 0.09 * k, b.userData.base.y + Math.abs(gust) * 0.015 * k, b.userData.base.z + Math.sin(t * 1.1 + i * 0.3) * 0.012 * k); });
     const volt = people.systems, smoking = volt && volt.seat === PATIO.seats[0] && !volt.path.length && volt.zen;
     ember.visible = joint.visible = !!smoking;
     if (!smoking) { puffs.forEach((u) => (u.sp.material.opacity = 0)); return; }
@@ -1422,7 +1540,8 @@ const PATIO = { seats: [] };
   });
 }
 // while out there Volt raises his hand now and then
-const smokePose = (p, t) => { const ph = (t * 0.22) % 1, k = ph < 0.18 ? ph / 0.18 : ph < 0.32 ? 1 : ph < 0.5 ? 1 - (ph - 0.32) / 0.18 : 0; const e = k * k * (3 - 2 * k); armFwd(p, 'r', 0.35 + e * 0.95); armOut(p, 'r', 0.15 - e * 0.25); elbow(p, 'r', 0.9 + e * 1.75); p.smokeK = e; p.exhale = ph > 0.34 && ph < 0.6; };
+const smokePose = (p, t) => { const ph = (t * 0.22) % 1, k = ph < 0.18 ? ph / 0.18 : ph < 0.32 ? 1 : ph < 0.5 ? 1 - (ph - 0.32) / 0.18 : 0; const e = k * k * (3 - 2 * k); armFwd(p, 'r', 0.35 + e * 0.95); armOut(p, 'r', 0.15 - e * 0.25); elbow(p, 'r', 0.9 + e * 1.75); p.smokeK = e; p.exhale = ph > 0.34 && ph < 0.6;
+  const h = p.bones.Head; if (h && e > 0.02) { const m = h.getWorldPosition(new THREE.Vector3()); const r = p.model.rotation.y; m.x += Math.sin(r) * 0.11 - Math.cos(r) * 0.03; m.z += Math.cos(r) * 0.11 + Math.sin(r) * 0.03; m.y -= 0.07; reach(p, 'r', m, elbowOut(p, 'r', 0.6, 0.1), e); } };
 
 // gear that only comes out off duty: Ridge's hard hat and tool belt, Stark's phone, Alfred's vacuum
 function hobbyGear(p) {
@@ -1446,7 +1565,7 @@ function hobbyGear(p) {
     const bag = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.32, 6, 12), M('#7f3fb0', 0.5)); bag.position.set(0, 0.5, 0.56); bag.rotation.x = 0.5; vac.add(bag);
     const headV = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.07, 0.16), M('#2a2d33', 0.5, 0.3)); headV.position.set(0, 0.04, 0.78); vac.add(headV);
     const glowV = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.012, 0.02), glow('#9be7ff', 2)); glowV.position.set(0, 0.012, 0.87); vac.add(glowV);
-    m.add(vac); gear.push(vac);
+    m.add(vac); gear.push(vac); p.vac = vac;
   }
   if (p.id === 'mail') {
     const bag = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, 0.32), M('#7a5230', 0.8)); bag.add(b); const flap = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.1, 0.33), M('#6a4628', 0.8)); flap.position.y = 0.08; bag.add(flap);
@@ -1517,6 +1636,7 @@ function stepHobby(p, now) {
   const h = p.hobby; if (!h) return;
   const t = now / 1000 + p.id.length;
   if (h.pose) h.pose(p, t);
+  if (h.ik) h.ik(p, t);
   if (h.pace && !p.path.length && now > p.paceWait) { p.paceI = 1 - p.paceI; p.path = [new THREE.Vector3(h.pace[p.paceI][0], 0, h.pace[p.paceI][1])]; p.paceWait = Infinity; }
 }
 // the props loop runs on its own, so it never fights the main render loop
@@ -1572,6 +1692,7 @@ PHYS.pre.push((R) => {
 // ---------- THE GAMES ROOM: pool, ping-pong, foosball and arcade cabinets on the open east floor by the window;
 // darts, a big TV with bean bags, an espresso bar and a vending machine in the corner by the bar ----------
 const GAMES = {};
+const BEANS = [];   // the TV bean bags: they squash under whoever flops onto them
 const gameRng = () => Math.random();
 function addGame(id, o) { GAMES[id] = { id, players: [], playing: 0, spect: [], ...o }; return GAMES[id]; }
 {
@@ -1599,6 +1720,8 @@ function addGame(id, o) { GAMES[id] = { id, players: [], playing: 0, spect: [], 
       armFwd(p, 'l', 1.25); armOut(p, 'l', 0.12); elbow(p, 'l', 0.3);                                   // bridge hand out on the felt
       const back = ph === 'back' ? k : ph === 'stroke' ? 1 - k : ph === 'roll' ? 0 : 0.15;
       armFwd(p, 'r', 0.35); armOut(p, 'r', 0.15); elbow(p, 'r', 1.3 + back * 0.55);
+      if (POOL.cueTip) { const d = POOL.dir, br = POOL.cueTip.clone().addScaledVector(d, -0.2); br.y = TOP + 0.03; reach(p, 'l', br, elbowOut(p, 'l', 1.3, 0.2));
+        reach(p, 'r', POOL.cueTip.clone().lerp(POOL.cueButt, 0.82), elbowOut(p, 'r', 1.4, -0.6)); }
     };
     addGame('pool', { label: 'Pool', pair: true, center: [PX, PZ],
       slots: [{ at: [PX - 1.85, PZ + 0.25], face: Math.PI / 2, pose }, { at: [PX + 1.85, PZ - 0.25], face: -Math.PI / 2, pose }],
@@ -1639,7 +1762,7 @@ function addGame(id, o) { GAMES[id] = { id, players: [], playing: 0, spect: [], 
         if (p === POOL.shooter && ['aim', 'back', 'stroke', 'roll'].includes(POOL.phase)) {
           const back = POOL.phase === 'back' ? POOL.k : POOL.phase === 'stroke' ? 1 - POOL.k : POOL.phase === 'roll' ? -0.15 : 0.1;
           const tipD = 0.05 + back * 0.22, tip = new THREE.Vector3(cb.x - POOL.dir.x * tipD, TOP + BR_ + 0.01, cb.z - POOL.dir.z * tipD), butt = tip.clone().addScaledVector(POOL.dir, -1.45).setY(TOP + 0.2);
-          c.position.copy(tip).add(butt).multiplyScalar(0.5); c.lookAt(butt); c.rotateX(Math.PI / 2);
+          c.position.copy(tip).add(butt).multiplyScalar(0.5); c.lookAt(butt); c.rotateX(Math.PI / 2); POOL.cueTip = tip; POOL.cueButt = butt;
         } else { const h = handWorld(p, 'r'); c.position.set(h.x, 0.74, h.z); c.rotation.set(0, 0, 0.05); }
       });
     });
@@ -1705,19 +1828,23 @@ function addGame(id, o) { GAMES[id] = { id, players: [], playing: 0, spect: [], 
       const body = ['#2a1a4a', '#4a1a1a', '#14304a'][i], neonC = ['#ff4fd8', '#ffd24f', '#4fd8ff'][i];
       box(0.7, 1.75, 0.72, M(body, 0.5, 0.2), 0, 0.875, 0, g); box(0.72, 0.06, 0.74, M(neonC, 0.4, 0, { emissive: neonC, emissiveIntensity: 1.2 }), 0, 1.78, 0, g, false);
       box(0.62, 0.1, 0.3, M('#111', 0.5), 0, 1.0, 0.36, g); for (const [x, c] of [[-0.12, '#e33'], [0.08, '#3c3'], [0.18, '#33e']]) cyl(0.02, 0.03, M(c, 0.4, 0, { emissive: c, emissiveIntensity: 0.6 }), x, 1.06, 0.38, g, 10);
+      cyl(0.008, 0.07, M('#1a1a1a', 0.4, 0.5), -0.17, 1.085, 0.36, g, 8); { const kb = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 8), M('#d33', 0.35)); kb.position.set(-0.17, 1.125, 0.36); g.add(kb); }   // the stick
       const cv = document.createElement('canvas'); cv.width = 64; cv.height = 48; const tex = new THREE.CanvasTexture(cv); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
       const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.38), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(1.6, 1.6, 1.6) })); scr.position.set(0, 1.38, 0.365); scr.rotation.x = -0.18; g.add(scr);
       const marquee = canvasTex(256, 64, (c, w, h) => { c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.fillStyle = neonC; c.font = 'bold 40px "Courier New", monospace'; c.textAlign = 'center'; c.fillText(['NEON RUN', 'MINT RUSH', 'BYTE WARS'][i], w / 2, 46); });
       const mq = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.16), new THREE.MeshBasicMaterial({ map: marquee, color: new THREE.Color(1.5, 1.5, 1.5) })); mq.position.set(0, 1.65, 0.362); g.add(mq);
       cabs.push({ cv, ctx: cv.getContext('2d'), tex, k: i, last: 0, x: 10, y: 20 });
     }
-    const pose = (p, t) => { armFwd(p, 'r', 0.95); armFwd(p, 'l', 0.95); elbow(p, 'r', 0.75 + Math.sin(t * 12) * 0.1); elbow(p, 'l', 0.75 + Math.sin(t * 10 + 2) * 0.12); lean(p, 0.08); };
+    const ARC_Y = 1.07, ARC_D = 0.29;   // the control panel: height of the stick top / buttons, and how far in front of the player
+    const pose = (p, t) => { armFwd(p, 'r', 0.95); armFwd(p, 'l', 0.95); elbow(p, 'r', 0.75); elbow(p, 'l', 0.75); lean(p, 0.08);
+      reach(p, 'l', loc(p, 0.13 + Math.sin(t * 3.1) * 0.025, ARC_Y + 0.07, ARC_D + Math.cos(t * 2.3) * 0.02), elbowOut(p, 'l', 0.7, -0.2));
+      reach(p, 'r', loc(p, -0.13 + (Math.floor(t * 3) % 3) * 0.04, ARC_Y + 0.03 + Math.max(0, Math.sin(t * 14)) * 0.02, ARC_D + 0.03), elbowOut(p, 'r', 0.7, -0.2)); };
     addGame('arcade', { label: 'Arcade', pair: false, center: [22.4, -9.45],
       slots: [0, 1, 2].map((i) => ({ at: [22.5, -10.3 + i * 0.85], face: Math.PI / 2, use: [23.15, -10.3 + i * 0.85], pose })), spect: [[21.4, -9.45, Math.PI / 2]] });
     hobbyFx.push((t) => {
       cabs.forEach((c) => {
         const used = GAMES.arcade.players.some((p) => p.gameArrived && p.gameSlot === c.k);
-        if (t - c.last < (used ? 0.09 : 0.45)) return; c.last = t;
+        if (t - c.last < (used ? 0.09 : 0.45) || !LOD.near(23.15, -9.45, 14)) return; c.last = t;
         const g = c.ctx; g.fillStyle = '#05060a'; g.fillRect(0, 0, 64, 48);
         for (let s = 0; s < 18; s++) { g.fillStyle = '#333a55'; g.fillRect((s * 23 + t * 9) % 64, (s * 11) % 48, 1, 1); }
         if (c.k === 0) { const y = 30 + Math.sin(t * 3) * 6; g.fillStyle = '#ff4fd8'; g.fillRect(10, y, 4, 4); for (let i = 0; i < 4; i++) { g.fillStyle = '#4fd8ff'; g.fillRect((64 - (t * 30 + i * 18) % 64), 34 + (i % 2) * -8, 3, 6); } }
@@ -1766,7 +1893,7 @@ function addGame(id, o) { GAMES[id] = { id, players: [], playing: 0, spect: [], 
     box(2.1, 1.22, 0.05, M('#0a0a0c', 0.3, 0.5), 0, 0, 0, tg, false);
     const tv = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.12), new THREE.MeshBasicMaterial({ map: tvt, color: new THREE.Color(1.25, 1.25, 1.25) })); tv.position.z = 0.03; tg.add(tv);
     const beanMats = ['#7a4a2a', '#2f4f6a', '#6a2f4f'];
-    const beans = [[14.55, 10.85], [14.85, 11.55], [14.55, 12.25]].map(([x, z], i) => { const b = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 12), M(beanMats[i], 0.95)); b.scale.set(1, 0.55, 1); b.position.set(x + 0.15, 0.2, z); b.castShadow = true; scene.add(b); return { at: [x, z], face: -Math.PI / 2, taken: null, dy: -0.22 }; });
+    const beans = [[14.55, 10.85], [14.85, 11.55], [14.55, 12.25]].map(([x, z], i) => { const b = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 12), M(beanMats[i], 0.95)); b.scale.set(1, 0.55, 1); b.position.set(x + 0.15, 0.2, z); b.castShadow = true; b.userData.live = true; scene.add(b); BEANS.push(b); return { at: [x, z], face: -Math.PI / 2, taken: null, dy: -0.22 }; });
     addGame('tv', { label: 'TV', pair: false, sit: true, center: [13.6, 11.55], slots: beans.map((b) => ({ at: b.at, face: b.face, dy: b.dy })), spect: [] });
     let tvLast = 0;
     hobbyFx.push((t) => { if (t - tvLast < 0.12) return; tvLast = t; const g = tvx; const gr = g.createLinearGradient(0, 0, 0, 144); gr.addColorStop(0, '#2f7fd0'); gr.addColorStop(0.55, '#9fd0f0'); gr.addColorStop(0.56, '#3e8f3a'); gr.addColorStop(1, '#2d6b2a'); g.fillStyle = gr; g.fillRect(0, 0, 256, 144);
@@ -1944,7 +2071,9 @@ NAV = (() => {
       if (bb.max.x - bb.min.x < 0.02 && bb.max.z - bb.min.z < 0.02) continue;
       const pos = g.attributes.position, idx = g.index, n = idx ? idx.count : pos.count, mw = o.matrixWorld;
       // small, simple things: their footprint box is close enough and much cheaper
-      if (n <= 36 * 3 || (bb.max.x - bb.min.x) * (bb.max.z - bb.min.z) < 0.5 && n < 3000) { for (let x = bb.min.x; x <= bb.max.x + 1e-6; x += C * 0.5) for (let z = bb.min.z; z <= bb.max.z + 1e-6; z += C * 0.5) mark(Math.min(x, bb.max.x), Math.min(z, bb.max.z)); work += 4; }
+      // (only when the box is small: the freeze merges far-apart boxes into one mesh, whose box would cover a whole room)
+      const fa = (bb.max.x - bb.min.x) * (bb.max.z - bb.min.z);
+      if ((n <= 36 * 3 && fa < 1.5) || (fa < 0.5 && n < 3000)) { for (let x = bb.min.x; x <= bb.max.x + 1e-6; x += C * 0.5) for (let z = bb.min.z; z <= bb.max.z + 1e-6; z += C * 0.5) mark(Math.min(x, bb.max.x), Math.min(z, bb.max.z)); work += 4; }
       else for (let t = 0; t < n; t += 3) {
         const a = idx ? idx.getX(t) : t, b = idx ? idx.getX(t + 1) : t + 1, c = idx ? idx.getX(t + 2) : t + 2;
         v0.fromBufferAttribute(pos, a).applyMatrix4(mw); v1.fromBufferAttribute(pos, b).applyMatrix4(mw); v2.fromBufferAttribute(pos, c).applyMatrix4(mw);
@@ -2006,7 +2135,19 @@ NAV = (() => {
   // standing spots must be on open floor (seats are the exception: you sit in the chair)
   function snapSpots() {
     const s2 = (a) => { const r = snap(a[0], a[1]); a[0] = r[0]; a[1] = r[1]; };
-    for (const h of Object.values(HOB)) { if (!h) continue; if (h.at) s2(h.at); if (h.loop) h.loop.forEach(s2); if (h.pace) h.pace.forEach(s2); }
+    // a spot that's used for something stays within reach of it: if it's blocked, the nearest free floor around the thing
+    // (closest to where it was meant to be), and the body is turned to face it again (a golfer keeps it off the lead shoulder)
+    const aim = (h) => { const dx = h.use[0] - h.at[0], dz = h.use[1] - h.at[1]; const f = Math.atan2(dx, dz); h.face = h.side === 'left' ? f + Math.PI / 2 : f; };
+    const useSnap = (h) => {
+      if (!free(h.at[0], h.at[1])) {
+        const r0 = Math.min(1.8, Math.max(0.7, Math.hypot(h.at[0] - h.use[0], h.at[1] - h.use[1]))); let best = null, bd = 1e9;
+        for (let r = r0; r <= r0 + 0.9; r += 0.15) for (let k = 0; k < 48; k++) { const a = k / 48 * Math.PI * 2, x = h.use[0] + Math.sin(a) * r, z = h.use[1] + Math.cos(a) * r;
+          if (!free(x, z) || !free(x + 0.18, z) || !free(x - 0.18, z) || !free(x, z + 0.18) || !free(x, z - 0.18)) continue; const d = Math.hypot(x - h.at[0], z - h.at[1]) + (r - r0) * 0.5; if (d < bd) { bd = d; best = [x, z]; } }
+        if (best) { h.at[0] = best[0]; h.at[1] = best[1]; } else s2(h.at);
+      }
+      if (h.side !== 'left' || !free(h.at[0], h.at[1])) aim(h);
+    };
+    for (const h of Object.values(HOB)) { if (!h) continue; if (h.at && h.use) useSnap(h); else if (h.at) s2(h.at); if (h.loop) h.loop.forEach(s2); if (h.pace) h.pace.forEach(s2); }
     for (const list of Object.values(SPOTS)) list.forEach(s2);
     for (const G of Object.values(GAMES)) if (G && G.spect) G.spect.forEach(s2);
   }
@@ -2078,6 +2219,38 @@ function reserveSpot(p, xz, partner = null) {
 }
 // sofas in the lounge are real seats now
 const LOUNGE = { seats: [] };
+LOUNGE.use = [L.x, L.z];
+// ---------- the loose things themselves ----------
+{
+  // throw cushions on the lounge sofas, leaning on the back
+  const CUSHIONS = [];
+  hobbyFx.push((t, on, dt) => { for (const c of CUSHIONS) { let want = 0, side = c.side; for (const p of Object.values(people)) { if (!p.seat || !p.model.visible) continue; const dx = p.model.position.x - c.p.x, dz = p.model.position.z - c.p.z; if (dx * dx + dz * dz < 0.5) { want = 1; const ax = new THREE.Vector3(Math.cos(c.r.y), 0, -Math.sin(c.r.y)); side = dx * ax.x + dz * ax.z > 0 ? -1 : 1; break; } }
+    c.side = side; c.k += (want - c.k) * Math.min(1, dt * (want ? 3 : 0.8)); const ax = new THREE.Vector3(Math.cos(c.r.y), 0, -Math.sin(c.r.y)).multiplyScalar(c.side * c.k * 0.22);
+    c.g.position.set(c.p.x + ax.x, c.p.y - c.k * 0.03, c.p.z + ax.z); c.g.rotation.set(c.r.x - c.k * 0.25, c.r.y + c.side * c.k * 0.35, c.side * c.k * 0.3); } });
+  const cushionM = [M('#b8644a', 0.95), M('#d9c9a8', 0.95), M('#3f5a6b', 0.95), M('#7a8a5a', 0.95)];
+  const cushion = (x, z, ry, i) => { const g = new THREE.Group(); g.position.set(x, 0.62, z); g.rotation.set(0, ry, 0); scene.add(g); const c = box(0.42, 0.4, 0.13, cushionM[i % 4], 0, 0, 0, g); c.geometry = new THREE.BoxGeometry(0.42, 0.4, 0.13, 3, 3, 1); { const pa = c.geometry.attributes.position; for (let k = 0; k < pa.count; k++) { const u = pa.getX(k) / 0.21, w = pa.getY(k) / 0.2; pa.setZ(k, pa.getZ(k) * (1 - 0.55 * Math.max(Math.abs(u), Math.abs(w)) ** 2)); } c.geometry.computeVertexNormals(); } g.rotation.x = -0.25; g.userData.live = true; detail(g); CUSHIONS.push({ g, p: g.position.clone(), r: g.rotation.clone(), k: 0, side: 0 }); };
+  cushion(L.x - 1.15, L.z - 2.02, 0.1, 0); cushion(L.x + 1.15, L.z - 2.02, -0.12, 1); cushion(L.x - 2.72, L.z + 1.5, Math.PI / 2 + 0.1, 2); cushion(L.x - 2.72, L.z - 0.7, Math.PI / 2 - 0.15, 3);
+  // a mug on every desk, by the sitter's hand
+  const mugM = [M('#f2efe8', 0.35), M('#2b2f36', 0.4), M('#c9553a', 0.45)];
+  for (const o of OFFICES) { const dz = o.z - o.front * 0.6, g = new THREE.Group(); g.position.set(o.x + 0.9, 1.01, dz - o.front * 0.18); g.rotation.y = OFFICES.indexOf(o) * 1.3; scene.add(g);
+    cyl(0.042, 0.095, mugM[OFFICES.indexOf(o) % 3], 0, 0.0475, 0, g, 16, 0.038); const h = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.007, 6, 12, Math.PI), mugM[OFFICES.indexOf(o) % 3]); h.position.set(0.045, 0.05, 0); h.rotation.z = -Math.PI / 2; g.add(h);
+    makeLoose(g, { kind: 'mug', shape: 'cyl', den: 500, fr: 0.6, tidy: 10 }); }
+  // dog toys in the Den: a rope knot and a bone (the ball is already there)
+  { const g = new THREE.Group(); g.position.set(DEN.at[0] + 0.5, 0.035, DEN.at[1] + 1.4); scene.add(g); cyl(0.022, 0.26, M('#c94a3a', 0.95), 0, 0, 0, g, 8).rotation.z = Math.PI / 2; for (const s of [-1, 1]) { const k = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), M('#e8d9b8', 0.95)); k.position.x = s * 0.14; g.add(k); } makeLoose(g, { kind: 'toy', den: 120, fr: 0.8, rest: 0.25, tidy: 90 }); }
+  { const g = new THREE.Group(); g.position.set(DEN.at[0] - 0.4, 0.03, DEN.at[1] + 1.6); g.rotation.y = 0.8; scene.add(g); cyl(0.018, 0.16, M('#efe6d2', 0.6), 0, 0, 0, g, 8).rotation.z = Math.PI / 2; for (const s of [-1, 1]) for (const t of [-1, 1]) { const k = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), M('#efe6d2', 0.6)); k.position.set(s * 0.085, 0, t * 0.02); g.add(k); } makeLoose(g, { kind: 'toy', den: 300, fr: 0.7, rest: 0.3, tidy: 90 }); }
+  // notebooks and a mug on the boardroom table
+  for (const [dx, dz, ry] of [[-1.1, -1.4, 0.2], [1.0, 1.3, -0.4], [0.3, -1.6, 1.4]]) { const g = new THREE.Group(); g.position.set(BR.x + dx, 0.8, BR.z + dz); g.rotation.y = ry; scene.add(g); box(0.21, 0.018, 0.29, M(['#2a3b55', '#6b2e2e', '#2f4a36'][Math.abs(Math.round(dx * 3)) % 3], 0.8), 0, 0.009, 0, g); box(0.2, 0.012, 0.28, M('#f1ece0', 0.9), 0.004, 0.024, 0, g); makeLoose(g, { kind: 'book', den: 600, fr: 0.8, tidy: 15 }); }
+}
+// bean bags squash under a seated body; the patio string lights sway; the terrace door opens for anyone near it
+{
+  const squash = BEANS.map(() => 0);
+  hobbyFx.push((t, on, dt) => {
+    BEANS.forEach((b, i) => { let want = 0; for (const p of Object.values(people)) if (p.seat && p.model.visible && Math.hypot(p.model.position.x - (b.position.x - 0.15), p.model.position.z - b.position.z) < 0.45) { want = 1; break; }
+      squash[i] += (want - squash[i]) * Math.min(1, dt * (want ? 6 : 1.5)); const k = squash[i]; b.scale.set(1 + k * 0.1, 0.55 * (1 - k * 0.24), 1 + k * 0.1); b.position.y = 0.2 - k * 0.04; });
+    const D2 = HOB_AT.terraceDoor; if (D2) { let near = false; for (const p of Object.values(people)) if (p.model.visible && Math.hypot(p.model.position.x - D2.at[0], p.model.position.z - D2.at[1]) < 2.4) { near = true; break; }
+      const want = near ? 0 : Math.PI / 2 - 0.3; D2.v = ((D2.v || 0) + ((want - D2.ang) * 9 - (D2.v || 0) * 4) * dt); D2.ang += D2.v * dt; D2.hinge.rotation.y = D2.ang; }
+  });
+}
 for (const o of [-0.75, 0, 0.75]) LOUNGE.seats.push({ at: [L.x + o, L.z - 1.82], face: 0, dy: -0.07, clip: 'zen', taken: null, kind: 'sofa' });
 for (const o of [-0.75, 0, 0.75]) LOUNGE.seats.push({ at: [L.x - 2.52, L.z + 0.4 - o], face: Math.PI / 2, dy: -0.07, clip: 'zen', taken: null, kind: 'sofa' });
 // velocity-obstacle steering: sample headings and speeds around where they want to go, score each by how far it
@@ -2127,7 +2300,7 @@ function crowdCheck() {
   for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) { const a = list[i], b = list[j];
     const d = Math.hypot(a.model.position.x - b.model.position.x, a.model.position.z - b.model.position.z); if (d < C.minD) C.minD = d; if (d < 0.45) { C.viol++; const k = a.id + '/' + b.id; C.pairs[k] = (C.pairs[k] || 0) + 1; } }
 }
-window.__dbg = { CREW, NAV, seatApproach, deskAnchor, people, GAMES, LOUNGE, ZEN, PATIO };
+window.__dbg = { CREW, NAV, seatApproach, deskAnchor, people, GAMES, LOUNGE, ZEN, PATIO, HOB, LOOSE, SWAY, PHYS, LOD };
 window.__anchorCheck = () => {
   const out = []; const all = [...LOUNGE.seats.map((a) => ['lounge', a]), ...ZEN.seats.map((a) => ['zen', a]), ...PATIO.seats.map((a) => ['patio', a]), ...Object.keys(CREW).filter((id) => CREW[id].chair).map((id) => ['desk:' + id, deskAnchor(id)])];
   for (const G of Object.values(GAMES)) if (G && G.sit && G.slots) G.slots.forEach((a, i) => all.push(['game:' + G.id + i, a]));
@@ -2135,6 +2308,26 @@ window.__anchorCheck = () => {
   const facing = []; for (const G of Object.values(GAMES)) if (G && G.slots) G.slots.forEach((a, i) => { const u = a.use || G.center; const dx = u[0] - a.at[0], dz = u[1] - a.at[1], d = Math.hypot(dx, dz) || 1; const dot = (Math.sin(a.face) * dx + Math.cos(a.face) * dz) / d; if (dot < 0.5 && !G.sit) facing.push(G.id + i + ':' + dot.toFixed(2)); });
   for (const G of Object.values(GAMES)) if (G && G.spect) G.spect.forEach((sp, i) => { const u = G.center; const dx = u[0] - sp[0], dz = u[1] - sp[1], d = Math.hypot(dx, dz) || 1; const dot = (Math.sin(sp[2]) * dx + Math.cos(sp[2]) * dz) / d; if (dot < 0.3) facing.push(G.id + ' spect' + i + ':' + dot.toFixed(2)); });
   return { anchors: all.length, bad: out, facing };
+};
+// every place someone stands or sits to use something: does the body face the part you use (screen, cue line, board, sand...)?
+// forward is (sin face, cos face). side:'left' is a golfer: the target is off the lead (left) shoulder.
+window.__facingCheck = () => {
+  const out = [], all = [], v = new THREE.Vector3();
+  const add = (k, at, face, use, side) => { if (!at || use == null || face == null) return; all.push({ k, at, face, use, side }); };
+  for (const [id, h] of Object.entries(HOB)) if (h && h.at && h.use) add('hob:' + id, h.at, h.face, h.use, h.side);
+  for (const id of Object.keys(CREW)) { const ms = [].concat(monitors[id] || []).filter(Boolean); if (!ms.length || !CREW[id].chair) continue; const c = new THREE.Vector3(); ms.forEach((m) => c.add(m.getWorldPosition(v))); c.multiplyScalar(1 / ms.length); add('desk:' + id, CREW[id].chair, CREW[id].face, [c.x, c.z]); }
+  for (const G of Object.values(GAMES)) if (G && G.slots) { G.slots.forEach((a, i) => add('game:' + G.id + i, a.at, a.face, a.use || G.use || G.center)); (G.spect || []).forEach((s, i) => add('spect:' + G.id + i, s, s[2], G.center)); }
+  LOUNGE.seats.forEach((s, i) => add('lounge' + i, s.at, s.face, s.use || LOUNGE.use));
+  ZEN.seats.forEach((s, i) => add('zen' + i, s.at, s.face, s.use || ZEN.use));
+  PATIO.seats.forEach((s, i) => add('patio' + i, s.at, s.face, s.use || PATIO.use));
+  for (const a of all) {
+    const dx = a.use[0] - a.at[0], dz = a.use[1] - a.at[1], d = Math.hypot(dx, dz) || 1;
+    const f = a.side === 'left' ? [Math.cos(a.face), -Math.sin(a.face)] : [Math.sin(a.face), Math.cos(a.face)];
+    a.dot = +((f[0] * dx + f[1] * dz) / d).toFixed(2);
+    if (a.dot < (a.k.startsWith('spect') ? 0.3 : 0.6)) out.push(a.k + ':' + a.dot);
+    if (a.k.startsWith('hob:') && d > (a.side === 'left' ? 3.6 : 2.0)) out.push(a.k + ' far:' + d.toFixed(1));
+  }
+  return { n: all.length, bad: out, all: all.map((a) => a.k + ' ' + a.dot) };
 };
 const navPath = (from, xz) => (NAV && NAV.ready ? NAV.route(from.x, from.z, xz[0], xz[1]) : null) || [new THREE.Vector3(xz[0], 0, xz[1])];
 
@@ -2471,7 +2664,7 @@ const tmp = new THREE.Vector3();
 const turnHead = (p, y, x = 0) => { const h = p.bones.Head; if (h) { h.rotateY(y); h.rotateX(x); } };
 const handsBehind = (p) => { for (const sd of ['l', 'r']) { armFwd(p, sd, -0.42); armOut(p, sd, -0.18); elbow(p, sd, 1.05); } };
 const armsCrossed = (p) => { for (const sd of ['l', 'r']) { armFwd(p, sd, 0.85); armOut(p, sd, -0.55); elbow(p, sd, 2.15); } };
-const phoneEar = (p) => { armFwd(p, 'r', 0.55); armOut(p, 'r', 0.35); elbow(p, 'r', 2.45); };
+const phoneEar = (p) => { armFwd(p, 'r', 0.55); armOut(p, 'r', 0.35); elbow(p, 'r', 2.45); const h = p.bones.Head; if (h) { const e = h.getWorldPosition(new THREE.Vector3()); const r = p.model.rotation.y; e.x -= Math.cos(r) * 0.1; e.z += Math.sin(r) * 0.1; e.y -= 0.02; reach(p, 'r', e, elbowOut(p, 'r', 1.1, -0.1)); } };
 const filming = (p, t) => { armFwd(p, 'r', 1.25 + Math.sin(t * 0.8) * 0.05); armOut(p, 'r', 0.1); elbow(p, 'r', 0.45); };
 const tablet = (p) => { armFwd(p, 'l', 0.75); elbow(p, 'l', 1.55); armFwd(p, 'r', 0.35); elbow(p, 'r', 1.2); turnHead(p, 0, 0.28); };
 const clasped = (p) => { for (const sd of ['l', 'r']) { armFwd(p, sd, 0.32); armOut(p, sd, -0.3); elbow(p, sd, 0.95); } };
@@ -2652,6 +2845,16 @@ function stepDogProc(d, dt, now) {
   d.head.rotation.y = Math.sin(d.phase * 0.7) * 0.25;
   d.head.rotation.z = d.lying ? -0.35 : 0;
 }
+const _lf = new THREE.Vector3();
+function stepLOD(now) {
+  if (now - (LOD.last || 0) < 250) return; LOD.last = now;
+  // where the eye is: the fly-to target while flying, else what the camera orbits; seen from high up, only the middle
+  const f = LOD.focus && now < LOD.focusUntil ? LOD.focus : controls.target, cam = camera.position, high = cam.y > 9;
+  LOD.near = (x, z, r = LOD.r) => { const dx = x - f.x, dz = z - f.z, cx = x - cam.x, cz = z - cam.z; return !high && (dx * dx + dz * dz < r * r || cx * cx + cz * cz < (r * 0.8) ** 2); };
+  let shown = 0;
+  for (const d of LOD.list) { const p = d.obj.position; const on = LOD.near(p.x, p.z, d.r); if (on !== d.on) { d.on = on; d.obj.visible = on; } if (on) shown++; }
+  LOD.shown = shown;
+}
 function loop() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const now = performance.now();
@@ -2660,6 +2863,7 @@ function loop() {
   crowdCheck();
   stepPhysics(dt);
   stepSteam(dt);
+  stepLOD(now);
   if (hqUpdate) hqUpdate(now, dt);
   reactorLight.intensity = 7 + Math.sin(now / 420) * 2.5; beam.material.opacity = (HQ ? 0.03 : 0.07) + Math.sin(now / 420) * (HQ ? 0.012 : 0.035);
   sign.rotation.z += dt * 0.6; holo.rotation.y += dt * 0.25; core.scale.setScalar(1 + Math.sin(now / 300) * 0.06);
@@ -2679,6 +2883,7 @@ $('tour').onclick = async () => {
   controls.autoRotate = true; touring = false;
 };
 function fly(pos, tgt, ms, hold) {
+  LOD.focus = tgt.clone ? tgt.clone() : new THREE.Vector3(tgt[0], tgt[1], tgt[2]); LOD.focusUntil = performance.now() + (ms || 1500) + 400;
   return new Promise((res) => {
     const p0 = camera.position.clone(), t0 = controls.target.clone(), s = performance.now();
     const tick = () => {
