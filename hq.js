@@ -12,7 +12,8 @@ export function buildHQ(C) {
   const { scene, renderer, mat, box, cyl, lamp, M, OFFICES, CREW, OW, OD, W, D, BR, K, L, Q, deferred, bookshelf, art, sun, roomLabel, H, monitors, HOB_AT, camera } = C;
   // shared hobby spots, placed to fit this layout: the zen garden in the quiet west corner by the brick wall,
   // the smoke-break patio in the open front corner of the east wing
-  if (HOB_AT) { HOB_AT.zen = [-19.6, 8.0]; HOB_AT.patio = [14.6, 13.2]; }
+  // the den: the dogs' own corner by the brick and stone walls; the games room fills the open east floor and the corner by the bar
+  if (HOB_AT) { HOB_AT.zen = [-19.6, 8.0]; HOB_AT.patio = [27.0, 11.6]; HOB_AT.den = [-21.0, -12.9]; HOB_AT.door = [10.45, 12.75]; }
   const A = 'assets/hq/';
   const HI = Q !== 'low';
   const updates = [];
@@ -36,7 +37,7 @@ export function buildHQ(C) {
 
   // ---------- real materials ----------
   const texL = new THREE.TextureLoader();
-  const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const aniso = renderer.capabilities.getMaxAnisotropy();   // full anisotropic filtering: brick and stone stay crisp (no shimmer) at grazing angles
   const texCache = {};
   function tex(name, s, srgb) {
     const k = name + s;
@@ -76,7 +77,7 @@ export function buildHQ(C) {
   const glassWall = new THREE.MeshPhysicalMaterial({ color: '#dfe9f2', roughness: 0.03, metalness: 0, transparent: true, opacity: 0.1, envMapIntensity: 1.4, side: THREE.DoubleSide });
   // repeats are in tiles; one veneer tile reads about a metre wide, so callers pass size in metres / ~1.1
   const walnut = (rx, ry) => S('black_walnut_veneer_01', rx, ry, { tint: '#5e4a3b', sat: 0.7, rough: 0.82, env: 0.28, ns: 1.2 });
-  const stone = (rx, ry) => S('stacked_stone_wall', rx, ry, { tint: '#d9d0c3', ns: 0.9, sat: 0.35, env: 0.4 });
+  const stone = (rx, ry) => S('stacked_stone_wall', rx, ry, { tint: '#d9d0c3', ns: 0.55, sat: 0.35, env: 0.3 });
 
   // ---------- the envelope ----------
   const T2 = 4.4, TALL = 6.8, XW = 13.5;   // ceiling heights: main, the double-height east wing; where the wing starts
@@ -84,10 +85,17 @@ export function buildHQ(C) {
   box(W, T2, 0.3, stone(W / 2.2, T2 / 2.2), 0, T2 / 2, -D / 2);
   box(W / 2 - XW, TALL - T2, 0.3, stone((W / 2 - XW) / 2.2, (TALL - T2) / 2.2), (XW + W / 2) / 2, (T2 + TALL) / 2, -D / 2);
   // west wall: warm brick (Johnson Wax), walnut band on top
-  box(0.3, T2, D, S('red_brick', D / 2.4, T2 / 2.4, { tint: '#f2dccb' }), -W / 2, T2 / 2, 0);
-  box(0.36, 0.3, D, walnut(8, 0.2), -W / 2 + 0.03, T2 - 0.15, 0, scene, false);
+  box(0.3, T2, D, S('red_brick', D / 2.4, T2 / 2.4, { tint: '#f2dccb', ns: 0.5, env: 0.25 }), -W / 2, T2 / 2, 0);
+  // the walnut band sits proud of the brick on every face (no coplanar faces, so no z-fighting shimmer on top of the wall)
+  box(0.36, 0.31, D - 0.04, walnut(8, 0.2), -W / 2 + 0.05, T2 - 0.145, 0, scene, false);
   // east: the double-height glass wall with slim bronze mullions and a stone sill, a cantilevered terrace beyond
-  { const g = new THREE.Mesh(new THREE.PlaneGeometry(D, TALL), glassWall); g.position.set(W / 2, TALL / 2, 0); g.rotation.y = -Math.PI / 2; scene.add(g); }
+  // a glass door between two mullions opens onto the terrace (Volt's smoke patio is out there)
+  const DZ0 = 10.45, DZ1 = 12.75, DH = 2.6;
+  const pane = (z0, z1, y0, y1) => { const g = new THREE.Mesh(new THREE.PlaneGeometry(z1 - z0, y1 - y0), glassWall); g.position.set(W / 2, (y0 + y1) / 2, (z0 + z1) / 2); g.rotation.y = -Math.PI / 2; scene.add(g); };
+  pane(-D / 2, DZ0, 0, TALL); pane(DZ1, D / 2, 0, TALL); pane(DZ0, DZ1, DH, TALL);
+  box(0.12, 0.08, DZ1 - DZ0, darkBronze, W / 2, DH, (DZ0 + DZ1) / 2, scene, false);
+  { const dg = new THREE.Mesh(new THREE.PlaneGeometry(1.05, DH - 0.06), glassWall); dg.position.set(W / 2 + 0.56, DH / 2, DZ1 - 0.04); scene.add(dg); box(1.05, 0.04, 0.05, darkBronze, W / 2 + 0.56, DH - 0.05, DZ1 - 0.04, scene, false); box(0.04, 0.5, 0.05, brass, W / 2 + 0.95, 1.05, DZ1 - 0.02, scene, false); }
+  roomLabel('Terrace', W / 2 + 3.4, 9.0);
   for (let z = -D / 2; z <= D / 2 + 0.01; z += 2.4) box(0.1, TALL, 0.1, darkBronze, W / 2, TALL / 2, z);
   for (const y of [0.04, 3.2, TALL]) box(0.14, 0.1, D, darkBronze, W / 2, y, 0, scene, false);
   box(0.6, 0.18, D, stone(D / 2, 0.2), W / 2 - 0.1, 0.09, 0);
@@ -145,7 +153,7 @@ export function buildHQ(C) {
   let seed = 7; const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
   const ticker = (up) => canvas(512, 320, (g, w, h) => { g.fillStyle = '#05100b'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(127,209,163,.15)'; for (let y = 20; y < h; y += 40) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
     let p = 190; for (let i = 0; i < 26; i++) { const o = p, c = p + (rnd() - (up ? 0.6 : 0.45)) * 40; const hi = Math.min(o, c) - rnd() * 14, lo = Math.max(o, c) + rnd() * 14; g.fillStyle = g.strokeStyle = c < o ? '#5fe39a' : '#ef6f6f'; g.beginPath(); g.moveTo(14 + i * 19, hi); g.lineTo(14 + i * 19, lo); g.stroke(); g.fillRect(9 + i * 19, Math.min(o, c), 10, Math.max(3, Math.abs(c - o))); p = c; }
-    g.fillStyle = '#7fd1a3'; g.font = 'bold 28px Helvetica'; g.fillText(up ? 'NAKH  +4.2%' : 'CASH  91d', 14, 36); });
+    g.fillStyle = '#7fd1a3'; g.font = 'bold 28px Helvetica'; g.fillText(up ? 'CASH FLOW  +4.2%' : 'RUNWAY  91d', 14, 36); });
   const diploma = (line) => canvas(320, 240, (g, w, h) => { g.fillStyle = '#f3ecdc'; g.fillRect(0, 0, w, h); g.strokeStyle = '#8a6a3a'; g.lineWidth = 6; g.strokeRect(14, 14, w - 28, h - 28); g.fillStyle = '#3a2a1a'; g.textAlign = 'center'; g.font = 'italic 22px Georgia'; g.fillText('Certificate', w / 2, 70); g.font = '15px Georgia'; g.fillText(line, w / 2, 110); for (let i = 0; i < 3; i++) g.fillRect(70, 140 + i * 16, w - 140, 2); g.fillStyle = '#b8925a'; g.beginPath(); g.arc(w - 70, h - 60, 18, 0, 7); g.fill(); });
   const neon = (txt, col) => canvas(1024, 256, (g, w, h) => { g.font = 'italic 700 150px "Brush Script MT", "Snell Roundhand", cursive'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = col; for (const b of [40, 20, 8]) { g.shadowBlur = b; g.strokeStyle = col; g.lineWidth = 10; g.strokeText(txt, w / 2, h / 2); } g.shadowBlur = 0; g.fillStyle = '#fff4fb'; g.fillText(txt, w / 2, h / 2); });
   const moodboard = () => canvas(512, 360, (g, w, h) => { g.fillStyle = '#b48a5f'; g.fillRect(0, 0, w, h); for (let i = 0; i < 600; i++) { g.fillStyle = `rgba(80,50,20,${rnd() * 0.25})`; g.fillRect(rnd() * w, rnd() * h, 2, 2); }
@@ -237,7 +245,7 @@ export function buildHQ(C) {
   }
 
   // ---------- trees and plants in the commons ----------
-  for (const [x, z, h] of [[-13.0, 6.6, 2.6], [13.3, 3.2, 2.4], [-12.6, -7.0, 2.4], [12.6, -7.0, 2.7], [22.8, -14.3, 2.6]]) { cyl(0.45, 0.6, stone(1, 0.3), x, 0.3, z, scene, 32, 0.38); put('pachira_aquatica_01', x, 0.55, z, x, h); }
+  for (const [x, z, h] of [[-13.0, 6.6, 2.6], [13.3, 3.2, 2.4], [-12.6, -7.0, 2.4], [-12.6, 7.4, 2.5]]) { cyl(0.45, 0.6, stone(1, 0.3), x, 0.3, z, scene, 32, 0.38); put('pachira_aquatica_01', x, 0.55, z, x, h); }
   for (let x = -21; x <= 21; x += 3.5) put(PLANTS[(x + 21) / 3.5 % 3 | 0], x, 0.62, D / 2 - 0.05, x, 0.7);
   for (const z of [-12, -4, 4, 12]) put('potted_plant_01', W / 2 + 5.8, 0, z, z, 1.4);
 
@@ -256,6 +264,13 @@ export function buildHQ(C) {
     box(OW + 0.1, T2 - 3.2, 0.14, walnut(3, 0.7), o.x, (T2 + 3.2) / 2, fz, scene, false);
     for (const s of [-1, 1]) box(0.14, T2 - 3.2, OD, walnut(3, 0.7), o.x + s * OW / 2, (T2 + 3.2) / 2, o.z, scene, false);
     box(OW - 1.3, 0.03, 0.07, brass, o.x - 0.6, 0.02, fz, scene, false);
+    // close the gap to the next office in the row: a solid walnut pier, full height, with a brass inlay and a sconce
+    { const next = OFFICES.filter((n) => n.front === o.front && n.x > o.x).sort((a, b) => a.x - b.x)[0];
+      if (next) { const x0p = o.x + OW / 2 + 0.06, x1p = next.x - OW / 2 - 0.06, gw = x1p - x0p;
+        if (gw > 0.05) { const px = (x0p + x1p) / 2, pf = o.z + o.front * (OD / 2 - 0.01);
+          box(gw, T2, OD - 0.02, walnut(gw / 1.1 + 0.3, T2 / 1.1), px, T2 / 2, o.z);
+          box(0.03, T2 - 0.6, 0.02, brass, px, T2 / 2, pf + o.front * 0.012, scene, false);
+          const sc = box(0.16, 0.26, 0.08, M('#f3e6cf', 0.9, 0, { emissive: '#ffcf8a', emissiveIntensity: 0.9 }), px, 2.15, pf + o.front * 0.05, scene, false); sc.castShadow = false; } } }
     // front-row offices back onto the open front of the building: give them a real back. A walnut credenza wall,
     // frosted glass above it to the ceiling (the overview still reads through it), and a walnut panel the wall screen hangs on.
     if (o.front < 0) {
@@ -294,6 +309,14 @@ export function buildHQ(C) {
       box(2.24, 0.012, 0.94, mat.marble, o.x, 1.016, dz, scene, false);
       box(0.5, 1.05, 0.5, mat.marble, LX(o, 2.0), 0.525, LZ(o, -2.3)); put('marble_bust_01', LX(o, 2.0), 1.05, LZ(o, -2.3), IN(o) + 0.6, 0.55);
       put('brass_vase_01', LX(o, 0.8), 1.02, dz, 0, 0.32);
+      // KAY consulting: a brass KAY nameplate on the glass, client-work screens (network map, uptime dashboard), a framed city map
+      const plate = canvas(512, 128, (g, w, h) => { g.fillStyle = '#1a1612'; g.fillRect(0, 0, w, h); g.strokeStyle = '#c9a26a'; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12); g.fillStyle = '#e7c98f'; g.font = '600 64px "Futura", "Avenir Next", Helvetica'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.letterSpacing = '22px'; g.fillText('KAY', w / 2 + 11, h / 2 + 3); });
+      picture(plate, 0.62, 0.155, o.x + 1.2, 2.05, fz + o.front * 0.04, IN(o), 'paper', brass);
+      const net = canvas(640, 400, (g, w, h) => { g.fillStyle = '#071019'; g.fillRect(0, 0, w, h); g.fillStyle = '#c9a4ff'; g.font = '500 22px Helvetica'; g.fillText('CLIENT NETWORK  ·  SAMSON', 22, 36); const nodes = [[320, 200], [140, 110], [500, 110], [120, 300], [520, 300], [320, 340], [320, 80]]; g.strokeStyle = 'rgba(201,164,255,.55)'; g.lineWidth = 2; for (let i = 1; i < nodes.length; i++) { g.beginPath(); g.moveTo(...nodes[0]); g.lineTo(...nodes[i]); g.stroke(); } nodes.forEach(([x, y], i) => { g.fillStyle = i ? '#7fd6ff' : '#c9a4ff'; g.beginPath(); g.arc(x, y, i ? 12 : 20, 0, 7); g.fill(); }); g.fillStyle = '#7fd1a3'; g.font = '16px Menlo, monospace'; g.fillText('all links up  ·  latency 12 ms', 22, h - 20); });
+      const dash = canvas(640, 400, (g, w, h) => { g.fillStyle = '#0a0d14'; g.fillRect(0, 0, w, h); g.fillStyle = '#c9a4ff'; g.font = '500 22px Helvetica'; g.fillText('UPTIME  ·  TICKETS  ·  RENEWALS', 22, 36); for (let i = 0; i < 4; i++) { const x = 22 + i * 152; g.fillStyle = 'rgba(201,164,255,.12)'; g.fillRect(x, 60, 136, 90); g.fillStyle = '#e8e2ff'; g.font = 'bold 34px Helvetica'; g.fillText(['99.98', '4', '2', '7'][i], x + 12, 112); g.font = '13px Helvetica'; g.globalAlpha = 0.6; g.fillText(['UPTIME %', 'OPEN', 'DUE', 'CLIENTS'][i], x + 12, 138); g.globalAlpha = 1; } g.strokeStyle = '#7fd6ff'; g.lineWidth = 3; g.beginPath(); for (let i = 0; i <= 24; i++) g.lineTo(22 + i * 24, 330 - Math.sin(i * 0.7) * 30 - rnd() * 30); g.stroke(); });
+      picture(net, 1.15, 0.72, LX(o, 2.5), 1.75, LZ(o, -1.5), RIGHT, 'screen'); picture(dash, 1.15, 0.72, LX(o, 2.5), 1.75, LZ(o, -0.2), RIGHT, 'screen');
+      const map = canvas(512, 384, (g, w, h) => { g.fillStyle = '#efe6d2'; g.fillRect(0, 0, w, h); g.strokeStyle = '#b9ab8e'; g.lineWidth = 2; for (let i = 0; i < 26; i++) { g.beginPath(); g.moveTo(0, i * 16 + rnd() * 8); g.lineTo(w, i * 15 + rnd() * 20); g.stroke(); g.beginPath(); g.moveTo(i * 22 + rnd() * 8, 0); g.lineTo(i * 20 + rnd() * 20, h); g.stroke(); } g.strokeStyle = '#7a9bbf'; g.lineWidth = 14; g.beginPath(); g.moveTo(0, 120); g.bezierCurveTo(160, 180, 260, 60, w, 220); g.stroke(); g.fillStyle = '#3a3226'; g.font = 'italic 26px Georgia'; g.fillText('City Plan', 24, h - 24); });
+      picture(map, 1.0, 0.75, LX(o, -2.5), 1.6, LZ(o, -1.4), LEFT, 'paper', walnut(1, 1));
     } else if (id === 'ssk') {     // Sage: calm, green, a zen garden
       put('potted_plant_02', LX(o, 2.0), 0, LZ(o, -2.2), 0.4, 1.3); put('pachira_aquatica_01', LX(o, -1.9), 0, LZ(o, -2.3), 1, 1.8);
       const sand = canvas(512, 256, (g, w, h) => { g.fillStyle = '#e6dcc6'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(150,130,100,.5)'; g.lineWidth = 2; for (let y = 8; y < h; y += 10) { g.beginPath(); for (let x = 0; x <= w; x += 8) g.lineTo(x, y + Math.sin(x / 40) * 3); g.stroke(); } for (const [x, y, r] of [[150, 120, 34], [360, 90, 22]]) for (let k = r + 8; k < r + 60; k += 10) { g.beginPath(); g.arc(x, y, k, 0, 7); g.stroke(); } });
@@ -306,7 +329,7 @@ export function buildHQ(C) {
       box(0.4, 0.2, 0.2, M('#c0392b', 0.5, 0.3), bx2 - 0.2, 1.03, bz2); const hat = new THREE.Mesh(new THREE.SphereGeometry(0.13, 20, 10, 0, 6.29, 0, 1.57), M('#f2c200', 0.4)); hat.position.set(bx2 + 0.25, 0.93, bz2); hat.castShadow = true; scene.add(hat);
       put('drawer_cabinet', LX(o, -1.9), 0, LZ(o, -2.3), IN(o), 0.9);
       for (let i = 0; i < 3; i++) { const r = cyl(0.05, 0.9, M(['#2f5d8a', '#e6e2d8', '#2f5d8a'][i], 0.9), LX(o, -2.2 + i * 0.12), 0.45, LZ(o, 1.6), scene, 12); r.rotation.x = 0.15; }
-    } else if (id === 'home') {     // Hearth: cosy, family photos, a reading chair
+    } else if (id === 'home') {     // Alfred: cosy, family photos, a reading chair
       put('ArmChair_01', LX(o, 1.9), 0, LZ(o, -2.1), IN(o) - 0.7);
       for (let i = 0; i < 3; i++) { const f = picture(photo(i), 0.2, 0.15, LX(o, 0.35 + i * 0.25), 1.1, dz + o.front * 0.25 * (i === 1 ? -1 : 1) * 0.3, IN(o) + (i - 1) * 0.3, 'paper', brass); f.rotation.x = -0.15 * o.front; }
       for (let i = 0; i < 4; i++) picture(photo(i + 1), 0.42, 0.32, LX(o, 2.52), 1.3 + (i % 2) * 0.42, LZ(o, -2.2 + Math.floor(i / 2) * 0.55), RIGHT, 'paper', walnut(1, 1));
@@ -445,7 +468,7 @@ export function buildHQ(C) {
     const ringUI = canvas(1024, 1024, (g, w, h) => { const c = w / 2; g.translate(c, c); g.strokeStyle = '#7fd6ff'; g.fillStyle = '#7fd6ff';
       for (const [r, lw, al] of [[470, 2, 0.8], [430, 1, 0.4], [300, 1, 0.4], [210, 3, 0.9]]) { g.globalAlpha = al; g.lineWidth = lw; g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); }
       for (let i = 0; i < 120; i++) { const a = i / 120 * 6.283; g.globalAlpha = i % 10 ? 0.35 : 0.9; g.lineWidth = i % 10 ? 1 : 3; g.beginPath(); g.moveTo(Math.cos(a) * 440, Math.sin(a) * 440); g.lineTo(Math.cos(a) * (i % 10 ? 458 : 468), Math.sin(a) * (i % 10 ? 458 : 468)); g.stroke(); }
-      const names = ['MINT', 'DEAN', 'REACH', 'ACE', 'SAGE', 'RIDGE', 'HEARTH', 'CADDIE', 'VOLT', 'WARD', 'HERMES'];
+      const names = ['MINT', 'DEAN', 'REACH', 'ACE', 'SAGE', 'RIDGE', 'ALFRED', 'CADDIE', 'VOLT', 'WARD', 'HERMES'];
       g.font = '600 26px "Helvetica Neue", Helvetica'; g.textAlign = 'center';
       names.forEach((n, i) => { const a = i / names.length * 6.283 - 1.57; g.save(); g.rotate(a + 1.57); g.globalAlpha = 0.85; g.fillText(n, 0, -360); g.globalAlpha = 0.5; g.fillRect(-30, -338, 60 * (0.3 + rnd() * 0.7), 4); g.restore(); });
       g.globalAlpha = 0.12; g.beginPath(); g.arc(0, 0, 470, 0, 7); g.fill(); });
@@ -463,7 +486,7 @@ export function buildHQ(C) {
 
   // ---------- walls of art, bookshelves in the commons ----------
   art(-W / 2 + 0.17, 2.0, -6, Math.PI / 2, 2.4, 1.6, 4); art(-W / 2 + 0.17, 2.0, 9, Math.PI / 2, 1.6, 2.0, 2);
-  for (const z of [-11.5, -9.6]) bookshelf(-W / 2 + 0.35, z, Math.PI / 2);
+  bookshelf(-W / 2 + 0.35, -9.3, Math.PI / 2);   // the corner beyond it is the dogs' den
   put('wall_clock', 0, 3.4, -D / 2 + 0.2, 0, 0.6);
 
   const tick = (now, dt) => {
@@ -484,18 +507,27 @@ export function buildHQ(C) {
   let scanAt = 0, assignAt = 0;
   function scan() { scene.traverse((o) => { if ((o.isPointLight || o.isSpotLight) && !o.userData.pool && !o.userData.pooled) { o.userData.pooled = true; o.visible = false; (o.isSpotLight ? sSrc : src).push(o); } }); }
   scan();   // lamps made so far, before anything is drawn
+  // Each slot keeps its lamp while it still matters (hysteresis) and changes lamp with a quick fade out and in,
+  // so walls never flash as the camera pans.
   function assign(list, pool) {
     camera.getWorldDirection(dir); const t = dir.y < -0.05 ? Math.min(30, (camera.position.y - 1) / -dir.y) : 10;
     focus.copy(camera.position).addScaledVector(dir, Math.max(4, t * 0.7));
-    const scored = list.map((o) => { o.getWorldPosition(v); const r = Math.max(4, o.distance || 10); const d = Math.min(v.distanceTo(focus), v.distanceTo(camera.position) + 2); return [o, (o.intensity + 0.5) * r * r / (d * d + 6)]; }).sort((a, b) => b[1] - a[1]);
-    pool.forEach((p, i) => { p.s = scored[i] ? scored[i][0] : null; });
+    const score = new Map(list.map((o) => { o.getWorldPosition(v); const r = Math.max(4, o.distance || 10); const d = Math.min(v.distanceTo(focus), v.distanceTo(camera.position) + 2); return [o, (o.intensity + 0.5) * r * r / (d * d + 6)]; }));
+    const held = new Set(pool.map((p) => p.next || p.s).filter(Boolean));
+    const cand = [...score.entries()].filter(([o]) => !held.has(o)).sort((a, b) => b[1] - a[1]);
+    const weakest = pool.map((p) => [p, p.next || p.s ? score.get(p.next || p.s) || 0 : -1]).sort((a, b) => a[1] - b[1]);
+    for (const [p, sc] of weakest) { const c = cand[0]; if (!c) break; if (sc < 0 || c[1] > sc * 1.6 + 0.05) { p.next = c[0]; cand.shift(); } else break; }
   }
-  function copy(p) { const l = p.l, o = p.s; if (!o) { l.intensity = 0; return; } o.getWorldPosition(l.position); l.color.copy(o.color); l.intensity = o.intensity; l.distance = o.distance; l.decay = o.decay;
+  function copy(p, dt) {
+    const l = p.l;
+    if (p.next && p.next !== p.s) { p.k = Math.max(0, (p.k || 0) - dt * 3.5); if (p.k <= 0) { p.s = p.next; p.next = null; } }
+    else { p.next = null; p.k = Math.min(1, (p.k || 0) + dt * 2.5); }
+    const o = p.s; if (!o) { l.intensity = 0; return; } o.getWorldPosition(l.position); l.color.copy(o.color); l.intensity = o.intensity * p.k * p.k; l.distance = o.distance; l.decay = o.decay;
     if (l.isSpotLight) { l.angle = o.angle; l.penumbra = o.penumbra; o.target.getWorldPosition(l.target.position); l.target.updateMatrixWorld(); } }
-  updates.push((now) => {
+  updates.push((now, dt) => {
     if (now > scanAt) { scanAt = now + 2000; scan(); }
-    if (now > assignAt) { assignAt = now + 250; assign(src, pts); assign(sSrc, spots); }
-    for (const p of pts) copy(p); for (const p of spots) copy(p);
+    if (now > assignAt) { assignAt = now + 300; assign(src, pts); assign(sSrc, spots); }
+    const d = Math.min(dt || 0.016, 0.1); for (const p of pts) copy(p, d); for (const p of spots) copy(p, d);
   });
 
   // ---------- merge the static room: thousands of little boxes (pigeonholes, shelves, trims, books, legs) become one
