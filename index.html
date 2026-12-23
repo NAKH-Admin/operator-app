@@ -455,8 +455,8 @@ function render(data) {
   const s = data.state || {};
   const alive = DEMO || (s.heartbeat && Date.now() - new Date(s.heartbeat).getTime() < 5 * 60e3);
   const killed = s.killed === 'true';
-  $('dot').className = 'dot ' + (!alive || killed ? 'off' : s.mode === 'live' ? 'on' : 'shadow');
-  $('statusText').textContent = !alive ? 'Mac offline' : killed ? 'Stopped' : s.mode === 'live' ? 'Live' : 'Shadow mode';
+  $('dot').className = 'dot ' + (!alive || killed ? 'off' : (s.mode === 'live' || String(s.safe_live) === 'true') ? 'on' : 'shadow');
+  $('statusText').textContent = !alive ? 'Mac offline' : killed ? 'Stopped' : (s.label || (s.mode === 'live' ? 'Live' : 'Shadow mode'));
   const working = (data.crew || []).filter((a) => a.state === 'working').length;
   $('working').textContent = working ? `${working} working` : 'All quiet';
   $('working').classList.toggle('on', working > 0);
@@ -469,6 +469,10 @@ function render(data) {
 
   if (!busy) $('cards').innerHTML = data.cards.length ? data.cards.map((c) => cardHtml(c, data)).join('')
     : `<div class="empty glass"><div class="reactor">${reactorSVG()}</div><b>All clear</b><span>Nothing needs you. Go live your life.</span></div>`;
+  // Bring back any unsent words on cards after a refresh.
+  if (!busy) document.querySelectorAll('#cards .card').forEach((card) => {
+    if (DRAFTS && DRAFTS['card-' + card.dataset.id]) { const f = card.querySelector('form.reply'); voiceFor(card, (t) => answerCard(card.dataset.id, 'reply', t), () => { f.classList.add('show'); f.querySelector('textarea').focus(); }); }
+  });
 
   const EV = { started: 'started', finished: '', failed: 'failed:', card: 'card for you:', claimed: 'claimed', duplicate: '', handoff: 'handed off', note: '' };
   const names = Object.fromEntries((data.crew || []).map((a) => [a.id, a.name]));
@@ -567,7 +571,7 @@ function renderRoom(data, evRow) {
   if (atBottom || renderRoom.justOpened) { body.scrollTop = body.scrollHeight; renderRoom.justOpened = false; }
 }
 function openRoom(id) { openAgent = id; renderRoom.justOpened = true; $('room').classList.add('show'); if (state) render(state); }
-function closeRoom() { openAgent = null; $('room').classList.remove('show'); $('roomText').blur(); if (typeof roomVoice !== 'undefined') roomVoice.reset(); }
+function closeRoom() { openAgent = null; $('room').classList.remove('show'); $('roomText').blur(); if (typeof roomVoice !== 'undefined') (roomVoice.pause || roomVoice.reset)(); }
 document.addEventListener('click', (e) => { const t = e.target.closest('.agent'); if (t) openRoom(t.dataset.agent); });
 $('roomClose').addEventListener('click', closeRoom);
 async function refresh() {
@@ -587,51 +591,80 @@ const STANDALONE = window.matchMedia?.('(display-mode: standalone)').matches || 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 // One mic at a time across cards, the dock, a room and the reactor: starting one stops the others.
 let activeVoice = null;
-function claimVoice(v) { if (activeVoice && activeVoice !== v) { try { activeVoice.reset(); } catch {} } activeVoice = v; }
+function claimVoice(v) { if (activeVoice && activeVoice !== v) { try { (activeVoice.pause || activeVoice.reset)(); } catch {} } activeVoice = v; }
 const BLOCKED = ['not-allowed', 'service-not-allowed', 'audio-capture'];
 function voiceBlocked(fallback) {
   fallback();
   toast(STANDALONE ? 'Voice is blocked in the web app. Tap the mic on your keyboard, or use the Arc app.' : 'Tap the mic on your keyboard');
 }
+// Drafts: what he has said or typed but not sent, per card / room / dock. Saved so a refresh never loses it.
+var DRAFTS = (() => { try { return JSON.parse(localStorage.getItem('arc.drafts.v1') || '{}'); } catch { return {}; } })();
+function saveDraft(k, t) { if (!k) return; if (t) DRAFTS[k] = t; else delete DRAFTS[k]; try { localStorage.setItem('arc.drafts.v1', JSON.stringify(DRAFTS)); } catch {} }
+const joinWords = (...p) => p.map((x) => (x || '').trim()).filter(Boolean).join(' ');
+// Voice that lets him pause to think: the browser ends recognition after a silence, so we quietly start a
+// new one and append. Only his tap (or Send) stops; a full minute of silence is the only automatic stop.
 function voiceFor(root, onSend, fallback) {
   if (root._voice) return root._voice;
   const panel = root.querySelector('.voice'), vt = panel.querySelector('.vt'), vl = panel.querySelector('.vl');
-  let rec = null, text = '', quiet = null, sendOnEnd = false, failed = '';
+  const key = root.id || (root.dataset.id ? 'card-' + root.dataset.id : '');
+  let rec = null, base = '', session = '', text = DRAFTS[key] || '', idle = null, hint = null, sendOnEnd = false, failed = '', userStop = false, quietNow = false, fastFails = 0;
+  const listening = () => root.classList.contains('listening');
   const show = () => {
     panel.classList.add('show');
     panel.classList.toggle('has', !!text.trim());
-    vt.textContent = text.trim() || (root.classList.contains('listening') ? "Go ahead, I'm listening…" : (failed ? "Didn't catch that. Try again, or tap the keyboard." : "Didn't hear anything. Try again."));
+    if (document.activeElement !== vt) vt.textContent = text.trim() || (listening() ? "Go ahead, I'm listening…" : (failed ? "Didn't catch that. Try again, or tap the keyboard." : "Didn't hear anything. Try again."));
     vt.classList.toggle('empty', !text.trim());
-    vl.textContent = root.classList.contains('listening') ? 'Listening' : text.trim() ? 'You said' : 'Voice';
+    vt.contentEditable = listening() || !text.trim() ? 'false' : 'true';
+    vl.textContent = listening() ? (quietNow ? 'Still listening · take your time' : 'Listening') : text.trim() ? 'Your message · tap to edit' : 'Voice';
   };
-  const stop = () => { clearTimeout(quiet); if (rec) { try { rec.stop(); } catch {} } };
-  const arm = (ms) => { clearTimeout(quiet); quiet = setTimeout(stop, ms); };
-  const finish = () => { root.classList.remove('listening'); panel.classList.add('done'); rec = null;
+  vt.addEventListener('input', () => { text = vt.innerText; saveDraft(key, text.trim()); panel.classList.toggle('has', !!text.trim()); });
+  const heard = () => { quietNow = false; clearTimeout(idle); clearTimeout(hint);
+    hint = setTimeout(() => { quietNow = true; show(); }, 5000); idle = setTimeout(() => stop(), 60000); };
+  const stop = () => { userStop = true; clearTimeout(idle); clearTimeout(hint); quietNow = false; if (rec) { try { rec.stop(); } catch {} } };
+  const finish = () => { root.classList.remove('listening'); panel.classList.add('done'); rec = null; clearTimeout(idle); clearTimeout(hint); quietNow = false;
+    saveDraft(key, text.trim());
     if (BLOCKED.includes(failed) && !text.trim()) { panel.classList.remove('show', 'done', 'has'); voiceBlocked(fallback); return; }
     show();
     if (sendOnEnd) { sendOnEnd = false; const t = text.trim(); if (t) { v.reset(); onSend(t); } } };
+  const segment = () => {
+    const r = new SR(); rec = r; r.lang = 'en-CA'; r.interimResults = true; r.continuous = true;
+    base = text; session = ''; const began = Date.now();
+    r.onresult = (e) => { if (rec !== r) return; session = Array.from(e.results).map((x) => x[0].transcript).join(' '); text = joinWords(base, session); fastFails = 0; saveDraft(key, text); show(); heard(); };
+    r.onerror = (e) => { if (rec === r) failed = e.error || 'error'; };
+    r.onend = () => {
+      if (rec !== r) return;
+      // He only paused: keep listening and append, unless he tapped stop or the mic is blocked.
+      if (!userStop && !BLOCKED.includes(failed)) {
+        fastFails = Date.now() - began < 800 ? fastFails + 1 : 0;
+        if (fastFails < 4) { failed = ''; try { segment(); return; } catch {} }
+      }
+      finish();
+    };
+    r.start();
+  };
   const start = () => {
     if (!SR) { voiceBlocked(fallback); return; }
     if (rec) return;                                   // already starting or listening: ignore a double tap
     claimVoice(v);
-    text = ''; failed = ''; panel.classList.remove('done');
-    const r = new SR(); rec = r; r.lang = 'en-CA'; r.interimResults = true; r.continuous = true;
-    r.onresult = (e) => { if (rec !== r) return; text = Array.from(e.results).map((x) => x[0].transcript).join(' '); show(); arm(2000); };
-    r.onerror = (e) => { if (rec === r) failed = e.error || 'error'; };
-    r.onend = () => { if (rec === r) finish(); };
-    try { r.start(); } catch { rec = null; voiceBlocked(fallback); return; }
-    root.classList.add('listening'); show(); arm(7000);
+    failed = ''; userStop = false; fastFails = 0; panel.classList.remove('done');
+    try { segment(); } catch { rec = null; voiceBlocked(fallback); return; }
+    root.classList.add('listening'); show(); heard();
     if (navigator.vibrate) navigator.vibrate(8);
   };
   const v = {
     toggle() { rec ? stop() : start(); },
     holdStart() { if (!rec) start(); },
-    holdEnd() { sendOnEnd = true; stop(); },
-    reset() { const r = rec; rec = null; clearTimeout(quiet); if (r) { try { r.abort(); } catch {} } sendOnEnd = false; text = ''; root.classList.remove('listening'); panel.classList.remove('show', 'done', 'has'); if (activeVoice === v) activeVoice = null; },
+    holdEnd() { stop(); },                              // keep the words for review; Send sends
+    pause() { if (rec) stop(); },                      // another mic took over: keep the words
+    take() { const t = text.trim(); v.reset(); return t; },   // hand the words to the keyboard box
+    reset() { const r = rec; rec = null; clearTimeout(idle); clearTimeout(hint); if (r) { try { r.abort(); } catch {} } sendOnEnd = false; text = ''; saveDraft(key, ''); root.classList.remove('listening'); panel.classList.remove('show', 'done', 'has'); if (activeVoice === v) activeVoice = null; },
   };
-  panel.querySelector('.redo').addEventListener('click', () => { if (rec) { const r = rec; rec = null; try { r.abort(); } catch {} } start(); });
-  panel.querySelector('.send').addEventListener('click', () => { const t = text.trim(); if (!t) return; v.reset(); onSend(t); });
+  const redo = panel.querySelector('.redo');
+  redo.textContent = 'Clear';
+  redo.addEventListener('click', () => v.reset());
+  panel.querySelector('.send').addEventListener('click', () => { const t = (document.activeElement === vt ? vt.innerText : text).trim(); if (!t) return; v.reset(); onSend(t); });
   root._voice = v;
+  if (text.trim()) { panel.classList.add('done'); show(); }
   return v;
 }
 
@@ -652,7 +685,7 @@ $('cards').addEventListener('click', (e) => {
   const form = card.querySelector('form.reply');
   const openType = () => { form.classList.add('show'); card.querySelector('.b-type').classList.add('on'); form.querySelector('textarea').focus(); };
   if (e.target.closest('.b-type')) {
-    voiceFor(card, (t) => answerCard(id, 'reply', t), openType).reset();
+    { const said = voiceFor(card, (t) => answerCard(id, 'reply', t), openType).take(); const ta = form.querySelector('textarea'); if (said) ta.value = joinWords(ta.value, said); }
     if (form.classList.contains('show')) { form.classList.remove('show'); card.querySelector('.b-type').classList.remove('on'); } else openType();
     return;
   }
@@ -686,7 +719,7 @@ function wireAsker(rootId, formId, textId, send) {
   root.querySelector('.mic').addEventListener('click', () => { if (root._held) { root._held = false; return; } form.classList.remove('show'); kbd.classList.remove('on'); voice.toggle(); });
   holdable(root.querySelector('.mic'), () => { root._held = true; form.classList.remove('show'); kbd.classList.remove('on'); voice.holdStart(); }, () => voice.holdEnd());
   root.querySelector('.ask-label').addEventListener('click', () => { form.classList.remove('show'); kbd.classList.remove('on'); voice.toggle(); });
-  kbd.addEventListener('click', () => { voice.reset(); if (form.classList.contains('show')) { form.classList.remove('show'); kbd.classList.remove('on'); ta.blur(); } else openType(); });
+  kbd.addEventListener('click', () => { const said = voice.take(); if (said) ta.value = joinWords(ta.value, said); if (form.classList.contains('show')) { form.classList.remove('show'); kbd.classList.remove('on'); ta.blur(); } else openType(); });
   ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px'; });
   ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
   form.addEventListener('submit', (e) => {
