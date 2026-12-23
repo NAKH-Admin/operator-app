@@ -407,7 +407,7 @@ const GLYPHS = {
 };
 const glyph = (id, size, live) => `<span class="glyph ${live ? 'live' : ''}" style="--c:${colorOf(id)};${size ? `--s:${size}px` : ''}"><svg viewBox="0 0 24 24" fill="currentColor">${GLYPHS[id] || GLYPHS.chief}</svg></span>`;
 
-const NAME_IDS = { Arc: 'chief', Mint: 'money', Dean: 'nakh', Reach: 'growth', Ace: 'kay', Sage: 'ssk', Ridge: 'properties', Hearth: 'home', Caddie: 'coach', Volt: 'systems', Ward: 'guardian', Hermes: 'mail' };
+const NAME_IDS = { Arc: 'chief', Mint: 'money', Dean: 'nakh', Reach: 'growth', Ace: 'kay', Sage: 'ssk', Ridge: 'properties', Alfred: 'home', Caddie: 'coach', Volt: 'systems', Ward: 'guardian', Hermes: 'mail' };
 const agentIdByName = (data, name) => ((data.crew || []).find((a) => a.name === name) || {}).id || NAME_IDS[name];
 
 // The living reactor: hairline ring, 60 ticks (slow), 10 segments (counter), cyan ring and a breathing core.
@@ -508,12 +508,12 @@ function demoData() {
     cards: [
       { id: 'd1', vault: 'NAKH', kind: 'draft_email', agent: 'Dean', title: 'Reply to Carly about the January timetable', why: 'She asked if Thursday mornings still work for the Year 1 practical.', detail: 'To Carly\n\nHi Carly,\n\nThursday mornings still work. I\'ll confirm the room by Friday.\n\nThanks,\nHussain' },
       { id: 'd2', vault: 'Money', kind: 'question', agent: 'Mint', title: 'Is the Amazon order for the shelving business or personal?', why: 'Shipped to Sherwood Park, $214. Tech and construction usually count as business.' },
-      { id: 'd3', vault: 'Home', kind: 'create_task', agent: 'Hearth', title: "Book the M5's winter service at Edmonton BMW", why: 'Due this month. Two openings next week.' },
+      { id: 'd3', vault: 'Home', kind: 'create_task', agent: 'Alfred', title: "Book the M5's winter service at Edmonton BMW", why: 'Due this month. Two openings next week.' },
     ],
     crew: [
       ['chief', 'Arc', 'Front door', 'working', 'Hourly check of your mail', 0, 14], ['money', 'Mint', 'Money', 'working', 'Matching receipts', 1, 6],
       ['nakh', 'Dean', 'NAKH', 'idle', null, 1, 4], ['growth', 'Reach', 'Marketing', 'idle', null, 0, 1], ['kay', 'Ace', 'KAY', 'idle', null, 0, 2],
-      ['ssk', 'Sage', 'SSK and ARMTA', 'idle', null, 0, 0], ['properties', 'Ridge', 'Properties', 'idle', null, 0, 1], ['home', 'Hearth', 'Home', 'working', 'Tracking two deliveries', 1, 3],
+      ['ssk', 'Sage', 'SSK and ARMTA', 'idle', null, 0, 0], ['properties', 'Ridge', 'Properties', 'idle', null, 0, 1], ['home', 'Alfred', 'Home', 'working', 'Tracking two deliveries', 1, 3],
       ['coach', 'Caddie', 'Coach and golf', 'idle', null, 0, 1], ['systems', 'Volt', 'Systems', 'idle', null, 0, 2], ['mail', 'Hermes', 'Mail', 'working', 'Sorting 14 new emails', 0, 41], ['guardian', 'Ward', 'Guardian', 'idle', null, 0, 5],
     ].map(([id, name, lane, st, doing, oc, dt]) => ({ id, name, lane, state: st, doing, open_cards: oc, done_today: dt, last_summary: { nakh: 'Drafted a reply to Carly', growth: 'Omar posted 3 reels this week', kay: 'Amour Events: work since last invoice', properties: 'TIPP payment confirmed', coach: 'Tomorrow looks fine', systems: 'Backup ran at 3:17', guardian: 'Sweep: nothing dropped' }[id] })),
     events: [
