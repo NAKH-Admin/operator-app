@@ -110,6 +110,11 @@
   .ev.handoff .what { color: #e7d3a6; }
   .ev.failed .what, .ev.duplicate .what { color: var(--dim); }
   .chip.agent-chip { background: rgba(216,180,106,.12); color: #d8b46a; }
+  .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; padding: 10px 14px calc(env(safe-area-inset-bottom) + 10px);
+    background: linear-gradient(to top, var(--bg, #0a0a0c) 75%, rgba(10,10,12,0)); }
+  .dock .ask { margin: 0; }
+  .dock .req { max-height: 30vh; overflow-y: auto; }
+  main { padding-bottom: 120px; }
   /* An agent's room: its jobs, its chat, what it's been doing. */
   .room { position: fixed; inset: 0; background: var(--bg, #0a0a0c); z-index: 20; display: none; flex-direction: column; }
   .room.show { display: flex; }
@@ -151,16 +156,10 @@
     </header>
     <p id="greeting" class="greeting"></p>
 
-    <form id="askForm" class="ask">
-      <textarea id="askText" rows="1" placeholder="Tell Operator what to do" enterkeyhint="send"></textarea>
-      <button type="submit" aria-label="Send">&#8593;</button>
-    </form>
-    <div id="requests"></div>
-
-    <div id="cards"></div>
-
-    <div class="section">Crew</div>
     <div id="crew" class="crew"></div>
+
+    <div class="section">Needs you</div>
+    <div id="cards"></div>
 
     <div class="section">War room</div>
     <div id="events"></div>
@@ -173,6 +172,14 @@
       <button id="stop" class="stop"><span class="fill"></span><span id="stopLabel">Hold to stop</span></button>
     </div>
   </main>
+  <!-- Arc, always at the bottom like a chat bar. -->
+  <div id="dock" class="dock" hidden>
+    <div id="requests"></div>
+    <form id="askForm" class="ask">
+      <textarea id="askText" rows="1" placeholder="Tell Arc" enterkeyhint="send"></textarea>
+      <button type="submit" aria-label="Send">&#8593;</button>
+    </form>
+  </div>
   <div id="room" class="room">
     <header><h2 id="roomName"></h2><button id="roomClose" aria-label="Close">&#10005;</button></header>
     <p id="roomLane" class="lane"></p>
@@ -268,7 +275,7 @@ function render(data) {
         ${c.kind === 'payment' ? '' : `<button class="b-decide" data-id="${esc(c.id)}" data-a="decide">You decide</button>`}
       </div>`}
       <form class="reply" data-id="${esc(c.id)}"><textarea rows="1" placeholder="${c.kind === 'question' ? 'Answer, type or tap the mic' : 'Or tell me what to do'}"></textarea><button>Send</button></form>
-    </article>`).join('') : `<div class="empty"><strong>All clear</strong>Go live your life. I'll tap you if something comes up.</div>`;
+    </article>`).join('') : `<div class="row"><span class="t">Nothing needs you. Go live your life.</span></div>`;
 
 
   const EV = { started: 'started', finished: '', failed: 'failed:', card: 'card for you:', claimed: 'claimed', duplicate: '', handoff: 'handed off', note: '' };
@@ -350,7 +357,7 @@ $('roomForm').addEventListener('submit', async (e) => {
 async function refresh() {
   try { state = await rpc('op_app_home', {}); render(state); }
   catch (e) {
-    if (e.message === 'unpaired') { $('main').hidden = true; $('gate').style.display = 'block'; }
+    if (e.message === 'unpaired') { $('main').hidden = true; $('dock').hidden = true; $('gate').style.display = 'block'; }
     else { $('dot').className = 'dot off'; $('statusText').textContent = 'No connection'; }
   }
 }
@@ -435,7 +442,7 @@ $('pairBtn').addEventListener('click', () => {
 });
 if (!TOKEN) { $('gate').style.display = 'block'; }
 else {
-  $('main').hidden = false; refresh();
+  $('main').hidden = false; $('dock').hidden = false; refresh();
   setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 15000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
 }
