@@ -71,19 +71,53 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { buildHQ } from './hq.js';
 
 const CONFIG = { supabaseUrl: 'https://iptujnpsapezqyetredr.supabase.co', publishableKey: 'sb_publishable_f5HbvKgYe9P6sp2QAEuL7w_xQO7VN4K' };
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 const hash = new URLSearchParams(location.hash.slice(1));
 if (hash.get('t')) { store.set('op_token', hash.get('t')); history.replaceState(null, '', location.pathname); }
 const TOKEN = store.get('op_token');
+
+// ---------- styles: #style=stark | prairie | rams | fallingwater ----------
+// Same building, people and dogs; each style swaps light, materials, sky and a few signature pieces.
+const STYLE = ['prairie', 'rams', 'fallingwater', 'stark', 'hq'].includes(hash.get('style')) ? hash.get('style') : 'hq';
+const HQ = STYLE === 'hq';
+const THEMES = {
+  hq: { bg: '#1a1d26', fog: [200, 400], exp: 1.0, hemi: ['#9fb4d9', '#3a2a20', 0.22], sun: ['#ffb27a', 2.6, [40, 11, 7]], key: ['#ffe2c0', 0.25],
+    lamp: 1.0, glow: 1.0, bloom: 0.32, holo: '#7fd6ff', core: '#e8fbff', mat: {} },
+  stark: { bg: '#05060a', fog: [50, 110], exp: 1.0, hemi: ['#9fb4ff', '#1a1410', 0.35], sun: ['#cfd9ff', 0.9, [-16, 30, -20]], key: ['#ffe6c4', 0.8],
+    lamp: 1, glow: 0.8, bloom: 0.34, holo: '#7fd6ff', core: '#d9f4ff', mat: {} },
+  prairie: { bg: '#e6cfa8', fog: [60, 130], exp: 1.08, hemi: ['#ffe4bf', '#6a5040', 1.05], sun: ['#ffbe78', 2.6, [-34, 16, 8]], key: ['#fff0d8', 0.55],
+    lamp: 0.45, glow: 0.22, bloom: 0.14, holo: '#ffb35a', core: '#fff1d6',
+    mat: { floor: ['#8c7360', 0.32, 0.08], atrium: ['#6f5646', 0.28, 0.1], carpet: ['#6a4a35', 0.95], tile: ['#7d6b59', 0.4], wall: ['#b29f86', 0.92, 0],
+      panel: ['#5a3c28', 0.5, 0], trim: ['#2e1f16', 0.55, 0], wood: ['#7a5233', 0.42], woodLight: ['#a8784c', 0.42], leather: ['#6b4630', 0.6], fabric: ['#86684a', 0.95],
+      fabric2: ['#9c7a55', 0.95], counter: ['#4a3526', 0.4, 0], marble: ['#cbb89c', 0.3], black: ['#2b1d15', 0.5, 0], steel: ['#8a6a46', 0.4, 0.7], pot: ['#6d5a49', 0.7, 0], leaf: ['#5b6b33', 0.85] },
+    glass: ['#f2c27a', 0.3] },
+  rams: { bg: '#eeede9', fog: [70, 140], exp: 1.0, hemi: ['#ffffff', '#c8c5bf', 1.35], sun: ['#fffaf2', 1.5, [-10, 30, 16]], key: ['#ffffff', 0.45],
+    lamp: 0.2, glow: 0.1, bloom: 0.04, holo: '#ff5a1f', core: '#ffd2bd',
+    mat: { floor: ['#c9c7c2', 0.62, 0], atrium: ['#d8d6d1', 0.5, 0], carpet: ['#bcb9b3', 0.95], tile: ['#e2e0db', 0.5], wall: ['#efece6', 0.9, 0], panel: ['#e4e1db', 0.7, 0],
+      trim: ['#b9bdc3', 0.3, 0.9], wood: ['#c9a77c', 0.55], woodLight: ['#d9bb91', 0.55], leather: ['#8f9297', 0.95], fabric: ['#9b9ea3', 0.95], fabric2: ['#a8aaae', 0.95],
+      counter: ['#dcdad5', 0.45, 0], marble: ['#f1efeb', 0.35], black: ['#3b3c3f', 0.5, 0.2], steel: ['#c5c9cf', 0.3, 0.9], pot: ['#e9e7e2', 0.6, 0], leaf: ['#4d6b45', 0.85] },
+    glass: ['#ffffff', 0.1] },
+  fallingwater: { bg: '#1c2433', fog: [55, 120], exp: 1.06, hemi: ['#8fa6d9', '#3a2a20', 0.7], sun: ['#ffb07a', 1.5, [-34, 11, -14]], key: ['#ffd9b0', 0.55],
+    lamp: 1.0, glow: 0.45, bloom: 0.3, holo: '#8fe0ff', core: '#e6fbff',
+    mat: { floor: ['#4d433b', 0.32, 0.1], atrium: ['#3a322b', 0.25, 0.2], carpet: ['#5b4a3c', 0.95], tile: ['#5a5047', 0.4], wall: ['#8d8174', 0.92, 0], panel: ['#6b4a32', 0.5, 0],
+      trim: ['#3a2a1e', 0.5, 0], wood: ['#7a5536', 0.42], woodLight: ['#9c7148', 0.42], leather: ['#4a3426', 0.6], fabric: ['#5d4d40', 0.95], fabric2: ['#6e5a48', 0.95],
+      counter: ['#2f2822', 0.3, 0.1], marble: ['#bdb19f', 0.3], black: ['#1e1a17', 0.45, 0.2], pot: ['#4b4038', 0.7, 0] },
+    glass: ['#cfe6ff', 0.16] },
+};
+const T = THEMES[STYLE];
+
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---------- renderer, scene, camera ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true });
 const SMALL = Math.min(innerWidth, innerHeight) < 700;
-renderer.setPixelRatio(Math.min(devicePixelRatio, SMALL ? 1.5 : 2));
+// #q=high | low: high is the default on desktops, low on phones
+const Q = ['high', 'low'].includes(hash.get('q')) ? hash.get('q') : (SMALL ? 'low' : 'high');
+renderer.setPixelRatio(Math.min(devicePixelRatio, Q === 'high' ? 2 : 1.25));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -112,31 +146,36 @@ controls.maxDistance = 60;
 controls.autoRotate = true;
 controls.autoRotateSpeed = 0.25;
 // #cam=x,y,z,tx,ty,tz: a fixed camera (for screenshots and wall displays)
-if (hash.get('cam')) { const v = hash.get('cam').split(',').map(Number); if (v.length === 6) { camera.position.set(v[0], v[1], v[2]); controls.target.set(v[3], v[4], v[5]); controls.autoRotate = false; } }
+// hero shots: #cam=hero1 the Reactor court, hero2 inside Mint's office, hero3 the lounge and bar, hero4 the window wall at dusk
+const HEROES = { hero1: [-7.5, 1.75, 9.5, 0, 1.7, -0.6], hero2: [-17.7, 1.7, -10.45, -13.7, 1.25, -14.6], hero3: [12.2, 1.8, 2.6, 20, 1.1, 10], hero4: [12.4, 1.85, 0.4, 24, 2.9, 8.5] };
+if (HQ) { controls.minDistance = 0.5; controls.maxPolarAngle = Math.PI * 0.62; }
+if (HEROES[hash.get('cam')]) { const v = HEROES[hash.get('cam')]; camera.position.set(v[0], v[1], v[2]); controls.target.set(v[3], v[4], v[5]); controls.autoRotate = false; controls.minDistance = 0.5; }
+else if (hash.get('cam') === 'office') { camera.position.set(-15.6, 3.4, -6.2); controls.target.set(-15.6, 1.1, -13); controls.autoRotate = false; }
+else if (hash.get('cam')) { const v = hash.get('cam').split(',').map(Number); if (v.length === 6) { camera.position.set(v[0], v[1], v[2]); controls.target.set(v[3], v[4], v[5]); controls.autoRotate = false; } }
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight); labels.setSize(innerWidth, innerHeight);
 });
 
 // ---------- light: night, warm-dim base, glowing accents ----------
-scene.background = new THREE.Color('#05060a');
-scene.fog = new THREE.Fog('#05060a', 50, 110);
-renderer.toneMappingExposure = 1.0;
-scene.add(new THREE.HemisphereLight('#9fb4ff', '#1a1410', 0.35));
-const sun = new THREE.DirectionalLight('#cfd9ff', 0.9);   // moonlight through the windows
-sun.position.set(-16, 30, -20);
+scene.background = new THREE.Color(T.bg);
+scene.fog = new THREE.Fog(T.bg, T.fog[0], T.fog[1]);
+renderer.toneMappingExposure = T.exp;
+scene.add(new THREE.HemisphereLight(T.hemi[0], T.hemi[1], T.hemi[2]));
+const sun = new THREE.DirectionalLight(T.sun[0], T.sun[1]);   // moon, golden hour or daylight, by style
+sun.position.set(...T.sun[2]);
 sun.castShadow = true;
 sun.shadow.mapSize.set(SMALL ? 1024 : 2048, SMALL ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 20, bottom: -20, near: 1, far: 80 });
 sun.shadow.bias = -0.0004;
 scene.add(sun);
-const key = new THREE.DirectionalLight('#ffe6c4', 0.8);
+const key = new THREE.DirectionalLight(T.key[0], T.key[1]);
 key.position.set(10, 22, 18); scene.add(key);
-function lamp(x, z, color = '#ffd8a8', i = 6, dist = 10, y = 2.8) { const l = new THREE.PointLight(color, i, dist, 1.7); l.position.set(x, y, z); scene.add(l); return l; }
+function lamp(x, z, color = '#ffd8a8', i = 6, dist = 10, y = 2.8) { const l = new THREE.PointLight(color, i * T.lamp, dist, 1.7); l.position.set(x, y, z); scene.add(l); return l; }
 
 // ---------- materials ----------
 const M = (color, rough = 0.8, metal = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra });
-const glow = (color, i = 2) => M(color, 0.4, 0, { emissive: color, emissiveIntensity: i });
+const glow = (color, i = 2) => M(color, 0.4, 0, { emissive: color, emissiveIntensity: i * T.glow });
 const mat = {
   floor: M('#14161b', 0.18, 0.55), atrium: M('#0f1116', 0.12, 0.7), carpet: M('#1c1f26', 0.95), tile: M('#2a2c31', 0.25, 0.3),
   wall: M('#15171c', 0.6, 0.2), panel: M('#1f2229', 0.45, 0.4), trim: M('#2b2e36', 0.3, 0.8),
@@ -146,6 +185,8 @@ const mat = {
   screen: M('#06080c', 0.15, 0.2), screenOn: glow('#ffd58a', 0.9), counter: M('#121317', 0.18, 0.4), marble: M('#9e9b95', 0.2),
   gold: M('#d8b46a', 0.25, 1, { emissive: '#7a5a20', emissiveIntensity: 0.3 }),
 };
+for (const [k, v] of Object.entries(T.mat)) { const m = mat[k]; if (!m) continue; m.color.set(v[0]); if (v[1] !== undefined) m.roughness = v[1]; if (v[2] !== undefined) m.metalness = v[2]; }
+if (T.glass) { mat.glass.color.set(T.glass[0]); mat.glass.opacity = T.glass[1]; }
 function box(w, h, d, m, x, y, z, parent = scene, cast = true) {
   const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
   b.position.set(x, y, z); b.castShadow = cast; b.receiveShadow = true; parent.add(b); return b;
@@ -160,57 +201,83 @@ function chair(g, rot = 0, m = mat.leather) {
   box(0.55, 0.1, 0.55, m, 0, 0.5, 0, p); box(0.55, 0.75, 0.1, m, 0, 0.9, -0.24, p); cyl(0.035, 0.42, mat.steel, 0, 0.25, 0, p, 10);
   cyl(0.28, 0.03, mat.steel, 0, 0.03, 0, p, 5);
 }
+const deferred = [];
 function sofa(x, z, rot, m = mat.fabric2) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
+  if (HQ) { deferred.push(['sofa', g, m]); return g; }
   box(3, 0.42, 0.95, m, 0, 0.21, 0, g); box(3, 0.55, 0.22, m, 0, 0.6, -0.36, g);
   box(0.22, 0.58, 0.95, m, -1.4, 0.29, 0, g); box(0.22, 0.58, 0.95, m, 1.4, 0.29, 0, g);
   return g;
 }
 function plant(x, z, s = 1) {
+  if (HQ) { deferred.push(['plant', x, z, s]); return; }
   cyl(0.26 * s, 0.55 * s, mat.pot, x, 0.27 * s, z, scene, 20, 0.2 * s);
   for (let i = 0; i < 6; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.3 * s, 10, 8), mat.leaf); l.position.set(x + (Math.random() - .5) * .45 * s, (0.8 + i * 0.17) * s, z + (Math.random() - .5) * .45 * s); l.scale.y = 1.5; l.castShadow = true; scene.add(l); }
 }
 function strip(w, d, color, x, z, y = 0.02) { box(w, 0.02, d, glow(color, 1.4), x, y, z, scene, false); }
+
+
+// Window views for the other styles: golden prairie, soft daylight city, dusk forest and waterfall.
+function paintSky(g) {
+  const grad = (stops) => { const gr = g.createLinearGradient(0, 0, 0, 256); stops.forEach(([o, c]) => gr.addColorStop(o, c)); g.fillStyle = gr; g.fillRect(0, 0, 1024, 256); };
+  if (STYLE === 'prairie') {
+    grad([[0, '#9fbcd8'], [0.55, '#f2cf96'], [1, '#e7a865']]);
+    g.fillStyle = 'rgba(255,236,190,.9)'; g.beginPath(); g.arc(760, 150, 26, 0, Math.PI * 2); g.fill();
+    for (let x = 0; x < 1024; x += 3) { g.fillStyle = Math.random() < .5 ? '#6f6a35' : '#857a3e'; const hh = 18 + Math.random() * 22; g.fillRect(x, 256 - hh, 2, hh); }
+    for (let i = 0; i < 9; i++) { const x = Math.random() * 1024, r = 18 + Math.random() * 22; g.fillStyle = '#4a4a26'; g.beginPath(); g.ellipse(x, 214 - r * .6, r * 1.3, r, 0, 0, Math.PI * 2); g.fill(); g.fillRect(x - 2, 214 - r * .3, 4, 30); }
+  } else if (STYLE === 'rams') {
+    grad([[0, '#d7e0e8'], [1, '#f3f2ee']]);
+    for (let x = 0; x < 1024;) { const w = 30 + Math.random() * 60, hh = 30 + Math.random() * 70; g.fillStyle = Math.random() < .5 ? '#dcdcd8' : '#d2d3d0'; g.fillRect(x, 256 - hh, w, hh); x += w + 6; }
+  } else {
+    grad([[0, '#22304e'], [0.5, '#5a4a66'], [0.82, '#d9946a'], [1, '#e9b07a']]);
+    g.fillStyle = 'rgba(235,245,255,.75)'; g.fillRect(470, 120, 26, 136); g.fillStyle = 'rgba(235,245,255,.35)'; g.fillRect(462, 120, 42, 136);
+    for (let x = 0; x < 1024; x += 14) { const hh = 50 + Math.random() * 90; g.fillStyle = '#18211c'; g.beginPath(); g.moveTo(x, 256); g.lineTo(x + 9, 256 - hh); g.lineTo(x + 18, 256); g.fill(); }
+    g.fillStyle = '#26302a'; g.fillRect(0, 236, 1024, 20);
+  }
+}
 
 // ---------- the building: 48 x 32 m, one floor ----------
 const W = 48, D = 32, H = 3.2;
 box(W, 0.2, D, mat.floor, 0, -0.1, 0, scene, false);
 cyl(7.5, 0.02, mat.atrium, 0, 0.01, 0, scene, 64);
 // outer walls; the front wall is low so we can look in
+if (!HQ) {
 box(W, H, 0.3, mat.wall, 0, H / 2, -D / 2);
 box(0.3, H, D, mat.wall, -W / 2, H / 2, 0);
 box(0.3, H, D, mat.wall, W / 2, H / 2, 0);
 box(W, 0.5, 0.3, mat.wall, 0, 0.25, D / 2);
 box(W, 0.02, 0.06, glow('#d8b46a', 0.8), 0, 0.52, D / 2 - 0.2, scene, false);
+}
 // night skyline in the windows: back wall and both sides
 const sky = document.createElement('canvas'); sky.width = 1024; sky.height = 256;
-{ const g = sky.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#0b1430'); gr.addColorStop(1, '#2a2440'); g.fillStyle = gr; g.fillRect(0, 0, 1024, 256);
+if (STYLE !== 'stark') paintSky(sky.getContext('2d'));
+else { const g = sky.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#0b1430'); gr.addColorStop(1, '#2a2440'); g.fillStyle = gr; g.fillRect(0, 0, 1024, 256);
   for (let x = 0; x < 1024;) { const w = 18 + Math.random() * 46, h = 60 + Math.random() * 170; g.fillStyle = '#0a0d18'; g.fillRect(x, 256 - h, w, h);
     for (let wy = 256 - h + 6; wy < 250; wy += 9) for (let wx = x + 4; wx < x + w - 4; wx += 7) if (Math.random() < .35) { g.fillStyle = Math.random() < .8 ? '#ffd892' : '#9fd0ff'; g.fillRect(wx, wy, 3, 4); }
     x += w + 2; } }
 const skyTex = new THREE.CanvasTexture(sky); skyTex.colorSpace = THREE.SRGBColorSpace; skyTex.wrapS = THREE.RepeatWrapping;
 const skyMat = new THREE.MeshBasicMaterial({ map: skyTex });
-{ const back = new THREE.Mesh(new THREE.PlaneGeometry(W - 1, 2.2), skyMat.clone()); back.material.map = skyTex.clone(); back.material.map.repeat.x = 2.5; back.material.map.needsUpdate = true; back.position.set(0, 1.75, -D / 2 + 0.17); scene.add(back); }
-for (const s of [-1, 1]) { const side = new THREE.Mesh(new THREE.PlaneGeometry(D - 1, 2.2), skyMat); side.position.set(s * (W / 2 - 0.17), 1.75, 0); side.rotation.y = -s * Math.PI / 2; scene.add(side); }
-for (let x = -W / 2 + 4; x < W / 2; x += 4) box(0.12, H, 0.2, mat.trim, x, H / 2, -D / 2 + 0.25);
+if (!HQ) { const back = new THREE.Mesh(new THREE.PlaneGeometry(W - 1, 2.2), skyMat.clone()); back.material.map = skyTex.clone(); back.material.map.repeat.x = 2.5; back.material.map.needsUpdate = true; back.position.set(0, 1.75, -D / 2 + 0.17); scene.add(back); }
+if (!HQ) for (const s of [-1, 1]) { const side = new THREE.Mesh(new THREE.PlaneGeometry(D - 1, 2.2), skyMat); side.position.set(s * (W / 2 - 0.17), 1.75, 0); side.rotation.y = -s * Math.PI / 2; scene.add(side); }
+if (!HQ) for (let x = -W / 2 + 4; x < W / 2; x += 4) box(0.12, H, 0.2, mat.trim, x, H / 2, -D / 2 + 0.25);
 
 // ---------- Arc: the command desk under the Reactor ----------
 const R = { x: 0, z: 0 };
-{ const ring = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.42, 20, 64, Math.PI * 1.35), mat.counter); ring.rotation.x = -Math.PI / 2; ring.rotation.z = Math.PI * 0.82; ring.position.set(0, 0.95, 0.2); ring.scale.z = 2.2; ring.castShadow = true; scene.add(ring); }
+{ const ring = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.42, 20, 64, Math.PI * 1.35), mat.counter); ring.rotation.x = -Math.PI / 2; ring.rotation.z = Math.PI * 0.82; ring.position.set(0, HQ ? 0.5 : 0.95, 0.2); ring.scale.z = HQ ? 1.1 : 2.2; ring.castShadow = true; scene.add(ring); }
 { const top = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.5, 4, 64, Math.PI * 1.35), mat.marble); top.rotation.x = -Math.PI / 2; top.rotation.z = Math.PI * 0.82; top.position.set(0, 1.0, 0.2); top.scale.z = 0.08; scene.add(top); }
 strip(0.01, 0.01, '#000', 0, 0);
 // holographic table + the Reactor hologram above it
 cyl(1.1, 0.9, mat.black, 0, 0.45, -0.3, scene, 48);
-const holoMat = new THREE.MeshBasicMaterial({ color: '#7fd6ff', transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
+const holoMat = new THREE.MeshBasicMaterial({ color: T.holo, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
 const holo = new THREE.Group(); holo.position.set(0, 2.1, -0.3); scene.add(holo);
 const reactor = new THREE.Group(); holo.add(reactor);
 reactor.add(new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.05, 12, 80), holoMat));
 reactor.add(new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.03, 12, 80), holoMat));
 for (let i = 0; i < 10; i++) { const seg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.03), holoMat); const a = i / 10 * Math.PI * 2; seg.position.set(Math.cos(a) * 0.62, Math.sin(a) * 0.62, 0); seg.rotation.z = a; reactor.add(seg); }
-const core = new THREE.Mesh(new THREE.SphereGeometry(0.2, 24, 16), new THREE.MeshBasicMaterial({ color: '#d9f4ff' })); reactor.add(core);
-const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 1.2, 48, 1, true), new THREE.MeshBasicMaterial({ color: '#4fbfff', transparent: true, opacity: 0.08, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+const core = new THREE.Mesh(new THREE.SphereGeometry(0.2, 24, 16), new THREE.MeshBasicMaterial({ color: T.core })); reactor.add(core);
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 1.2, 48, 1, true), new THREE.MeshBasicMaterial({ color: T.holo, transparent: true, opacity: STYLE === 'rams' ? 0.03 : 0.08, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
 beam.position.set(0, 1.5, -0.3); scene.add(beam);
-const reactorLight = lamp(0, -0.3, '#7fd6ff', 9, 9, 2.2);
+const reactorLight = lamp(0, -0.3, T.holo, STYLE === 'prairie' ? 22 : 9, 9, 2.2);
 const sign = reactor; // spun in the loop
 roomLabel('Arc · Command', 0, 3.4);
 
@@ -219,15 +286,15 @@ roomLabel('Arc · Command', 0, 3.4);
 const CREW = {
   chief: { color: '#d8b46a', desk: [0, 1.15], face: Math.PI },
   money: { color: '#7fd1a3' }, nakh: { color: '#8fb4ff' }, growth: { color: '#ff9bd2' }, kay: { color: '#c9a4ff' }, ssk: { color: '#a6e3a1' },
-  properties: { color: '#e0b084' }, home: { color: '#f2c66d' }, coach: { color: '#9be7ff' }, systems: { color: '#ffd166' }, guardian: { color: '#ef8a80' },
+  properties: { color: '#e0b084' }, home: { color: '#f2c66d' }, coach: { color: '#9be7ff' }, systems: { color: '#ffd166' }, guardian: { color: '#ef8a80' }, mail: { color: '#7FB3FF' },
 };
-const NAMES = { money: 'Mint', nakh: 'Dean', growth: 'Reach', kay: 'Ace', ssk: 'Sage', properties: 'Ridge', home: 'Hearth', coach: 'Caddie', systems: 'Volt', guardian: 'Ward' };
+const NAMES = { mail: 'Hermes', money: 'Mint', nakh: 'Dean', growth: 'Reach', kay: 'Ace', ssk: 'Sage', properties: 'Ridge', home: 'Hearth', coach: 'Caddie', systems: 'Volt', guardian: 'Ward' };
 const OFFICES = [];
 const backRow = ['money', 'nakh', 'kay', 'growth', 'properties', 'ssk'];
-const frontRow = ['systems', 'home', 'coach', 'guardian'];
+const frontRow = ['mail', 'systems', 'home', 'coach', 'guardian'];
 const OW = 5.2, OD = 5.6;
 backRow.forEach((id, i) => OFFICES.push({ id, x: -15.6 + i * OW * 1.2, z: -D / 2 + 0.3 + OD / 2, front: 1 }));
-frontRow.forEach((id, i) => OFFICES.push({ id, x: -9.6 + i * OW * 1.25, z: D / 2 - 0.3 - OD / 2, front: -1 }));
+frontRow.forEach((id, i) => OFFICES.push({ id, x: -16.1 + i * OW * 1.25, z: D / 2 - 0.3 - OD / 2, front: -1 }));
 const monitors = {}, wallScreens = {};
 for (const o of OFFICES) {
   const c = CREW[o.id];
@@ -292,8 +359,8 @@ roomLabel('Kitchen', K.x - 1, K.z - 3.6);
 const L = { x: 19, z: 6.4 };
 box(7, 0.02, 5.2, M('#2a2622', 1), L.x, 0.02, L.z, scene, false);
 sofa(L.x, L.z - 1.9, 0, mat.leather); sofa(L.x - 2.6, L.z + 0.4, Math.PI / 2, mat.leather);
-box(1.8, 0.36, 0.9, mat.wood, L.x, 0.18, L.z + 0.2);
-box(0.05, 1.6, 2.8, mat.screen, W / 2 - 0.2, 1.5, L.z);
+if (!HQ) box(1.8, 0.36, 0.9, mat.wood, L.x, 0.18, L.z + 0.2);
+if (!HQ) box(0.05, 1.6, 2.8, mat.screen, W / 2 - 0.2, 1.5, L.z);
 lamp(L.x, L.z, '#ffcf9a', 5, 8);
 roomLabel('Lounge', L.x, L.z + 3);
 for (const [x, z] of [[-22.6, 13.5], [22.6, 13.5], [-22.6, -5], [22.6, 11], [-6, 6.5], [6, 6.5], [-6, -6.5], [6, -6.5]]) plant(x, z, 1.1);
@@ -360,7 +427,8 @@ function art(x, y, z, rotY, w = 1.2, h = 0.9, seed = 0) {
 const BOOK = ['#7a2e2e', '#2e4a7a', '#2f5d3a', '#8a6a2e', '#4a3a6a', '#1e1e22', '#b8a88a', '#6a2e4a'];
 function bookshelf(x, z, rotY) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rotY; scene.add(g);
-  box(1.6, 2.0, 0.34, mat.wood, 0, 1.0, 0, g);
+  box(1.6, 2.0, 0.04, mat.wood, 0, 1.0, -0.15, g); box(1.6, 0.05, 0.34, mat.wood, 0, 1.98, 0, g);
+  for (const s of [-1, 1]) box(0.04, 2.0, 0.34, mat.wood, s * 0.78, 1.0, 0, g);
   for (let s = 0; s < 4; s++) {
     const y = 0.25 + s * 0.48;
     box(1.5, 0.03, 0.3, mat.woodLight, 0, y, 0.02, g, false);
@@ -394,8 +462,7 @@ for (const o of OFFICES) {
 for (const dz of [-2, 0, 2]) pendant(BR.x, BR.z + dz, 2.3, '#cfe3ff');
 for (const dz of [-1, 1]) pendant(K.x - 1.6, K.z + dz, 2.3);
 art(-W / 2 + 0.2, 1.8, BR.z + 3.4, Math.PI / 2, 1.4, 1, 7);
-art(W / 2 - 0.2, 1.8, L.z - 2.6, -Math.PI / 2, 1.6, 1.0, 3);
-art(W / 2 - 0.2, 1.8, L.z + 2.6, -Math.PI / 2, 1.0, 1.3, 9);
+if (!HQ) { art(W / 2 - 0.2, 1.8, L.z - 2.6, -Math.PI / 2, 1.6, 1.0, 3); art(W / 2 - 0.2, 1.8, L.z + 2.6, -Math.PI / 2, 1.0, 1.3, 9); }
 // coffee steam over the machine
 const steamGeo = new THREE.BufferGeometry();
 const STEAM = 40, steamPos = new Float32Array(STEAM * 3), steamLife = new Float32Array(STEAM);
@@ -414,14 +481,62 @@ function stepSteam(dt) {
   steamGeo.attributes.position.needsUpdate = true;
 }
 
+
+// ---------- signature pieces for each style ----------
+if (STYLE === 'prairie') {
+  // Wright: long low ceiling bands, a clerestory strip, the Reactor in a stone hearth, art glass on every office
+  const fascia = M('#3b2719', 0.5);
+  // low wood fascia: a frame round the room edge and a square band over the hearth (kept to the edges so the view from above stays open)
+  for (const s of [-1, 1]) { box(W - 1.2, 0.14, 0.5, fascia, 0, 3.0, s * (D / 2 - 0.9), scene, false); box(0.5, 0.14, D - 1.2, fascia, s * (W / 2 - 0.9), 3.0, 0, scene, false); }
+  for (const s of [-1, 1]) { box(9, 0.1, 0.3, fascia, 0, 2.9, -0.3 + s * 4.5, scene, false); box(0.3, 0.1, 9, fascia, s * 4.5, 2.9, -0.3, scene, false); }
+  box(W - 1, 0.35, 0.05, M('#fff1d0', 0.4, 0, { emissive: '#ffcf8a', emissiveIntensity: 0.6 }), 0, 2.95, -D / 2 + 0.2, scene, false);
+  const stone = M('#9c8a74', 0.95);
+  cyl(3.0, 0.55, stone, 0, 0.27, -0.3, scene, 10); cyl(2.6, 0.08, M('#6e5e4c', 0.9), 0, 0.58, -0.3, scene, 10);
+  for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; box(0.9, 0.22, 0.5, stone, Math.cos(a) * 2.9, 0.68, -0.3 + Math.sin(a) * 2.9).rotation.y = -a; }
+  for (const o of OFFICES) {
+    const fz = o.z + o.front * OD / 2, col = M(CREW[o.id].color, 0.5, 0, { emissive: CREW[o.id].color, emissiveIntensity: 0.15 });
+    for (let k = 0; k < 4; k++) box(0.04, H - 0.4, 0.06, fascia, o.x - 0.6 - (OW - 1.3) / 2 + 0.4 + k * ((OW - 2.1) / 3), (H - 0.4) / 2 + 0.2, fz, scene, false);
+    for (const y of [0.9, 2.2, 2.6]) box(OW - 1.3, 0.04, 0.06, fascia, o.x - 0.6, y, fz, scene, false);
+    for (let k = 0; k < 3; k++) box(0.18, 0.18, 0.07, col, o.x - 0.6 - 0.8 + k * 0.8, 2.4, fz, scene, false);
+  }
+} else if (STYLE === 'rams') {
+  // Rams: one Braun-orange accent, a precise grid, nothing shouting
+  const orange = M('#ff5a1f', 0.45);
+  box(1.2, 0.04, 0.04, orange, 0, 1.06, 1.6, scene, false);
+  for (const o of OFFICES) box(0.12, 0.12, 0.02, orange, o.x + OW / 2 - 0.5, 1.4, o.z + o.front * OD / 2 + o.front * 0.04, scene, false);
+  const clock = cyl(0.45, 0.06, M('#f4f2ee', 0.5), 0, 2.2, -D / 2 + 0.25, scene, 48); clock.rotation.x = Math.PI / 2;
+  box(0.04, 0.34, 0.02, M('#2b2b2b', 0.5), 0, 2.27, -D / 2 + 0.3, scene, false); box(0.03, 0.26, 0.02, orange, 0.08, 2.2, -D / 2 + 0.31, scene, false).rotation.z = -1.1;
+  for (let x = -W / 2 + 2; x < W / 2; x += 2) box(0.01, 0.005, D - 1, M('#bdbab4', 0.9), x, 0.006, 0, scene, false);
+} else if (STYLE === 'fallingwater') {
+  // Wright meets Stark: a reflecting pool round the Reactor, stone terraces, thin blue light lines
+  const water = new THREE.MeshPhysicalMaterial({ color: '#1d3442', roughness: 0.04, metalness: 0.9, clearcoat: 1, clearcoatRoughness: 0.05 });
+  const pool = new THREE.Mesh(new THREE.RingGeometry(3.2, 6.6, 64), water); pool.rotation.x = -Math.PI / 2; pool.position.set(0, 0.03, -0.3); pool.receiveShadow = true; scene.add(pool);
+  const edge = M('#a89a87', 0.9);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(6.7, 0.12, 6, 96), edge); rim.rotation.x = -Math.PI / 2; rim.position.set(0, 0.06, -0.3); scene.add(rim);
+  const line = new THREE.MeshBasicMaterial({ color: '#8fe0ff', transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false });
+  for (const r of [4.2, 5.4]) { const l = new THREE.Mesh(new THREE.TorusGeometry(r, 0.01, 4, 128), line); l.rotation.x = -Math.PI / 2; l.position.set(0, 0.05, -0.3); scene.add(l); }
+  for (let i = 0; i < 4; i++) box(W - 1 - i * 2, 0.18, 0.9, edge, 0, 3.1 + i * 0.01, -D / 2 + 0.9 + i * 0.9, scene, false);
+  lamp(0, -0.3, '#ffcf9a', 4, 14, 1.2);
+}
+
+let hqUpdate = null;
+if (HQ) hqUpdate = buildHQ({ scene, renderer, mat, box, cyl, lamp, M, OFFICES, CREW, OW, OD, W, D, BR, K, L, Q, deferred, bookshelf, art, sun, roomLabel, H });
+
 // ---------- click an agent or their office: a glass panel with what they're doing ----------
 const pickables = [];
 for (const o of OFFICES) { const m = scene.children.find((c) => c.isMesh && Math.abs(c.position.x - o.x) < 0.01 && Math.abs(c.position.z - o.z) < 0.01 && c.position.y < 0.02); if (m) { m.userData.agent = o.id; pickables.push(m); } }
 
 // ---------- bloom: screens, strips and the Reactor glow ----------
-const composer = new EffectComposer(renderer);
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio(), { type: THREE.HalfFloatType, samples: Q === 'high' ? 4 : 0 }));
 composer.addPass(new RenderPass(scene, camera));
-composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.42, 0.45, 0.9));
+if (HQ && Q === 'high') import('three/addons/postprocessing/GTAOPass.js').then(({ GTAOPass }) => {
+  const ao = new GTAOPass(scene, camera, innerWidth, innerHeight);
+  ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1.2, scale: 1.1, samples: 16 });
+  ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+  ao.blendIntensity = 0.85;
+  composer.insertPass(ao, 1);
+}).catch(() => {});
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), T.bloom, 0.45, HQ ? 1.05 : 0.9));
 composer.addPass(new OutputPass());
 addEventListener('resize', () => composer.setSize(innerWidth, innerHeight));
 
@@ -944,6 +1059,7 @@ function loop() {
   for (const p of Object.values(people)) stepPerson(p, dt, now);
   for (const d of dogs) stepDog(d, dt, now);
   stepSteam(dt);
+  if (hqUpdate) hqUpdate(now, dt);
   reactorLight.intensity = 7 + Math.sin(now / 420) * 2.5; beam.material.opacity = 0.07 + Math.sin(now / 420) * 0.035;
   sign.rotation.z += dt * 0.6; holo.rotation.y += dt * 0.25; core.scale.setScalar(1 + Math.sin(now / 300) * 0.06);
   controls.update();
@@ -954,6 +1070,7 @@ function loop() {
 
 // a slow tour of the rooms, for showing it off
 const TOUR = [[0, 5, 9, 0, 1.6, 0], [-9.4, 4, -3, -9.4, 1, -12], [0, 4, -3, 0, 1, -12], [9.4, 4, -3, 9.4, 1, -12], [-12, 6, 4, -19, 0.8, 1], [12, 5, 3, 19, 0.8, 1], [0, 4, 6, 0, 1, 13], [0, 24, 34, 0, 0, 0]];
+if (HQ) TOUR.splice(0, TOUR.length, ...['hero1', 'hero2', 'hero3', 'hero4'].map((k) => HEROES[k]), [0, 24, 34, 0, 0, 0]);
 let touring = false;
 $('tour').onclick = async () => {
   if (touring) return; touring = true; controls.autoRotate = false;
