@@ -529,20 +529,20 @@ function poseSitting(p, t) {
 function goTo(p, xz, faceAt = null) { if (p.sitting) stand(p); p.path = route(p.model.position, xz); p.faceAt = faceAt; }
 
 // ---------- the dogs, true to size (shoulder height in metres) ----------
-// Modelled facing +x at a 0.6 m shoulder, then scaled to each dog's real height.
+// Real rigged dogs: Quaternius "Husky" and "Shiba Inu" (CC0, poly.pizza), repainted per dog and scaled to
+// each dog's real shoulder height. If a model can't load, the simple home-made dog below stays in its place.
 const DOGS = [
-  // Alaskan Malamute: big and plush, grey with a dark saddle and cap, white face mask, legs and belly,
-  // upright triangle ears, a big ruff, and a plume tail curled over the back.
-  { name: 'Koda', h: 0.69, lb: 120, girth: 1, breed: 'malamute', coat: '#8e9094', dark: '#2f2d2c', light: '#f1ede6' },
-  // Golden lab x German shepherd: lean, golden with a darker saddle, longer muzzle, tipped semi-erect ears.
-  { name: 'Amara', h: 0.62, lb: 85, girth: 1.0, breed: 'labshep', coat: '#d8b07a', dark: '#a87e4a', light: '#ecd8b6' },
-  // Bernese x Rottweiler: big and sturdy, black with a white chest blaze, tan cheeks, brows and lower legs, floppy ears.
-  { name: 'Rocco', h: 0.66, lb: 100, girth: 1, breed: 'bernrott', coat: '#121212', dark: '#121212', light: '#f3f0ea', tan: '#9c5a28' },
-  // Terrier: small and wiry, white with brown patches, brown head with a white blaze, folded ears, tail up.
-  { name: 'Cookie', h: 0.28, lb: 12, girth: 1.0, breed: 'terrier', coat: '#f2eee6', dark: '#a5602d', light: '#f6f3ee' },
+  // Alaskan Malamute: grey with a dark saddle and cap, white face, legs and belly, upright ears, plume tail curled over the back.
+  { name: 'Koda', h: 0.69, lb: 120, girth: 1, breed: 'malamute', model: 'husky', ears: 'up', curl: 1, coat: '#47494d', dark: '#232120', light: '#b9b4ab' },
+  // Golden lab x German shepherd: golden with a slightly darker saddle, longer muzzle, tipped ears, tail down.
+  { name: 'Amara', h: 0.62, lb: 85, girth: 1, breed: 'labshep', model: 'husky', ears: 'tip', curl: -1.5, coat: '#a8743a', dark: '#7e5428', light: '#c39f6c' },
+  // Bernese x Rottweiler: black with a white chest blaze and toes, tan cheeks, brows and lower legs, floppy ears.
+  { name: 'Rocco', h: 0.66, lb: 100, girth: 1, breed: 'bernrott', model: 'husky', ears: 'flop', curl: -1.3, coat: '#141414', dark: '#141414', light: '#dcd7cf', tan: '#94542a' },
+  // Terrier: small, white with brown patches on the head and back, folded ears, tail up.
+  { name: 'Cookie', h: 0.28, lb: 12, girth: 1, breed: 'terrier', model: 'shiba', ears: 'fold', curl: 0.2, coat: '#b9b2a6', dark: '#87502a', light: '#bdb7ac' },
 ];
 const dogs = [];
-function makeDog(d) {
+function makeDogProc(d) {
   const fur = (c) => M(c, 0.97);
   const ball = (r, c, x, y, z, sx = 1, sy = 1, sz = 1, parent) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), fur(c)); m.position.set(x, y, z); m.scale.set(sx, sy, sz); parent.add(m); return m; };
   const g = new THREE.Group();
@@ -621,9 +621,151 @@ function makeDog(d) {
   scene.add(g);
   const el = document.createElement('div'); el.className = 'tag dog'; el.innerHTML = `<div class="n">${esc(d.name)}</div>`;
   const tag = new CSS2DObject(el); tag.position.set(0, 1.0, 0); g.add(tag);
-  return { ...d, g, parts, legs, tailPivot, head, target: null, rest: 0, phase: Math.random() * 6, lying: false, tail0: tailPivot.rotation.z, nap: false };
+  return { ...d, g, parts, tag, legs, tailPivot, head, target: null, rest: 0, phase: Math.random() * 6, lying: false, tail0: tailPivot.rotation.z, nap: false };
+}
+// Real dog models: load once per kind, clone per dog with SkeletonUtils, repaint, scale to true shoulder height.
+const DOG_FILES = { husky: 'assets/dogs/husky.glb', shiba: 'assets/dogs/shiba.glb' };
+const dogGLB = {};
+const loadDogModel = (kind) => dogGLB[kind] || (dogGLB[kind] = new Promise((res, rej) => new GLTFLoader().load(DOG_FILES[kind], res, undefined, rej)));
+// which original material is the main coat and which the light coat (everything else, eyes and nose, keeps its own)
+const DOG_ROLE = { Material: 'coat', 'Material.001': 'light', Main: 'coat', Main_Light: 'light' };
+const DT = new URLSearchParams(location.hash.slice(1));
+const EAR = { ax: DT.get('earax') || 'z', k: Number(DT.get('eark') || 1) };
+const TAIL = { ax: DT.get('tailax') || 'x', k: Number(DT.get('tailk') || 1) };
+// coat pattern per dog. f: 0 at the tail end, 1 at the nose. u: 0 at the floor, 1 at the top. s: 0 on the spine line, 1 at the side.
+function dogPaint(d, role, f, u, s) {
+  if (role === 'dark') return d.breed === 'labshep' ? d.dark : d.breed === 'bernrott' ? d.coat : d.dark;
+  if (role === 'coat') {
+    if (d.breed === 'malamute') return u > 0.72 || (f > 0.8 && u > 0.78) ? d.dark : d.coat;
+    if (d.breed === 'labshep') return u > 0.66 && f > 0.18 && f < 0.72 ? d.dark : d.coat;
+    if (d.breed === 'bernrott') return d.coat;
+    if (d.breed === 'terrier') {
+      if (f > 0.8 && u > 0.55 && !(f > 0.9 && s < 0.18)) return d.dark;        // brown head with a white blaze
+      if (f > 0.22 && f < 0.56 && u > 0.66) return d.dark;                       // brown saddle patch
+      return d.coat;
+    }
+  }
+  if (d.breed === 'bernrott') {
+    if (u < 0.05) return d.light;                                              // white toes
+    if (f > 0.7 && f < 0.88 && u > 0.22 && u < 0.62 && s < 0.6) return d.light; // white chest blaze
+    if (f > 0.93 && s < 0.12 && u > 0.62) return d.light;                      // thin white stripe up the face
+    return d.tan;
+  }
+  return d.light;
+}
+function upgradeDog(dog, gltf) {
+  const d = dog;
+  const m = SkeletonUtils.clone(gltf.scene);
+  const holder = new THREE.Group(); holder.add(m);
+  holder.updateMatrixWorld(true);
+  // the model comes as one skinned mesh per material: gather them all
+  const meshes = []; m.traverse((o) => { if (o.isSkinnedMesh || o.isMesh) meshes.push(o); });
+  if (!meshes.length) throw new Error('no mesh');
+  // bind pose vertices in world space: find the long axis, the nose end and the floor
+  const v = new THREE.Vector3(), mn = new THREE.Vector3(1e9, 1e9, 1e9), mx = new THREE.Vector3(-1e9, -1e9, -1e9);
+  const WS = meshes.map((mesh) => {
+    mesh.geometry = mesh.geometry.clone();
+    const pos = mesh.geometry.attributes.position, W = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; mn.min(v); mx.max(v); }
+    return W;
+  });
+  const longX = mx.x - mn.x > mx.z - mn.z;
+  const L0 = longX ? mn.x : mn.z, L1 = longX ? mx.x : mx.z, S0 = longX ? mn.z : mn.x, S1 = longX ? mx.z : mx.x;
+  let top = -1e9, topL = 0;
+  for (const W of WS) for (let i = 0; i < W.length; i += 3) if (W[i + 1] > top) { top = W[i + 1]; topL = longX ? W[i] : W[i + 2]; }
+  const noseHigh = topL > (L0 + L1) / 2;                                      // the head is the highest point
+  const headDir = longX ? (noseHigh ? 0 : Math.PI) : (noseHigh ? Math.PI / 2 : -Math.PI / 2);
+  // paint the coat into vertex colours
+  const furMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
+  const c = new THREE.Color(), cache = {}, sc = (S0 + S1) / 2, sh = (S1 - S0) / 2;
+  meshes.forEach((mesh, mi) => {
+    mesh.castShadow = true; mesh.receiveShadow = false; mesh.frustumCulled = false;
+    const role = DOG_ROLE[mesh.material.name];
+    if (!role) { mesh.material = mesh.material.clone(); return; }
+    const W = WS[mi], n = W.length / 3, col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const L = longX ? W[i * 3] : W[i * 3 + 2], S = longX ? W[i * 3 + 2] : W[i * 3];
+      let f = (L - L0) / (L1 - L0); if (!noseHigh) f = 1 - f;
+      const u = (W[i * 3 + 1] - mn.y) / (mx.y - mn.y), s = Math.abs(S - sc) / sh;
+      const hex = dogPaint(d, role, f, u, s);
+      c.copy(cache[hex] || (cache[hex] = new THREE.Color(hex)));
+      const j = 1 + (Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1) * 0.07;   // a little variation reads as fur
+      col[i * 3] = c.r * j; col[i * 3 + 1] = c.g * j; col[i * 3 + 2] = c.b * j;
+    }
+    mesh.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    mesh.material = furMat;
+  });
+  dog.matStat = meshes.map((x) => x.material.name || 'fur');
+  // true height: the withers, the top of the back just above the front legs
+  const bones = {}; m.traverse((o) => { if (o.isBone) bones[o.name.replace(/[^A-Za-z0-9_]/g, '')] = o; });
+  // dogs carry a level back, so the top of the back midway between the front and back legs is the shoulder height
+  let wL = (L0 + L1) / 2;
+  const fs = bones.FrontUpperLegL, bs = bones.BackUpperLegL;
+  if (fs && bs) { fs.getWorldPosition(v); const a = longX ? v.x : v.z; bs.getWorldPosition(v); wL = (a + (longX ? v.x : v.z)) / 2; }
+  let withers = 0; const band = (L1 - L0) * 0.035;
+  for (const W of WS) for (let i = 0; i < W.length; i += 3) { const L = longX ? W[i] : W[i + 2]; if (Math.abs(L - wL) < band) withers = Math.max(withers, W[i + 1]); }
+  withers = Math.max(1e-6, withers - mn.y);
+  const s = d.h / withers;
+  const inner = new THREE.Group(); inner.add(holder);
+  holder.position.set(-((longX ? 0 : 0)), -mn.y, 0);
+  holder.rotation.y = headDir;            // nose along +x, like the home-made dog
+  inner.scale.setScalar(s);
+  // swap the home-made dog for the real one
+  dog.parts.visible = false;
+  dog.g.scale.set(1, 1, 1);
+  dog.g.add(inner);
+  dog.tag.position.set(0, d.h + 0.32, 0);
+  const mixer = new THREE.AnimationMixer(m);
+  const clip = (name) => gltf.animations.find((a) => a.name === name) || gltf.animations.find((a) => a.name.endsWith('|' + name));
+  const act = {};
+  for (const k of ['Walk', 'Gallop', 'Idle', 'Idle_2', 'Idle_2_HeadLow', 'Eating', 'Death']) { const cl = clip(k); if (cl) act[k] = mixer.clipAction(cl); }
+  if (act.Death) { act.Death.setLoop(THREE.LoopOnce, 1); act.Death.clampWhenFinished = true; }
+  const rest = {}; for (const [k, b] of Object.entries(bones)) rest[k] = b.quaternion.clone();
+  dog.mdl = { mixer, act, bones, rest, cur: null, holder, inner, withers, scale: s, dbg: { longX, noseHigh, size: mx.clone().sub(mn).toArray().map((x) => +x.toFixed(3)), withers: +withers.toFixed(3) } };
+  dogAct(dog, 'Idle', 0);
+}
+function dogAct(dog, name, fade = 0.3, timeScale = 1) {
+  const M2 = dog.mdl; if (!M2) return;
+  const a = M2.act[name] || M2.act.Idle; if (!a) return;
+  a.timeScale = timeScale;
+  if (M2.cur === a) return;
+  a.reset().play();
+  if (M2.cur) M2.cur.crossFadeTo(a, fade, false);
+  M2.cur = a;
+}
+// ears and tail: the models have upright husky ears and a husky tail, so bend them to suit each dog
+const _q = new THREE.Quaternion(), _ax = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+function dogBend(dog) {
+  const B = dog.mdl.bones;
+  const ear = { up: 0, tip: 0.55, flop: 1.5, fold: 1.25 }[dog.ears] || 0;
+  if (ear) {
+    for (const side of ['L', 'R']) {
+      const sg = side === 'L' ? 1 : -1;
+      const e1 = B['Ear1' + side], e2 = B['Ear2' + side], e3 = B['Ear3' + side];
+      if (dog.ears === 'tip') { if (e3) e3.quaternion.multiply(_q.setFromAxisAngle(_ax[EAR.ax], ear * EAR.k * sg)); if (e2) e2.quaternion.multiply(_q.setFromAxisAngle(_ax[EAR.ax], ear * 0.5 * EAR.k * sg)); }
+      else { if (e1) e1.quaternion.multiply(_q.setFromAxisAngle(_ax[EAR.ax], ear * 0.6 * EAR.k * sg)); if (e2) e2.quaternion.multiply(_q.setFromAxisAngle(_ax[EAR.ax], ear * 0.4 * EAR.k * sg)); }
+    }
+  }
+  if (dog.curl) {
+    for (let i = 1; i <= 6; i++) { const t = B['Tail' + i]; if (t) t.quaternion.multiply(_q.setFromAxisAngle(_ax[TAIL.ax], dog.curl * TAIL.k * (i === 1 ? 0.5 : 0.32))); }
+  }
+}
+function makeDog(d) {
+  const dog = makeDogProc(d);
+  loadDogModel(d.model).then((gltf) => { try { upgradeDog(dog, gltf); } catch (e) { console.warn('dog model', d.name, e); } }).catch((e) => console.warn('dog model load', e));
+  return dog;
 }
 DOGS.forEach((d) => dogs.push(makeDog(d)));
+// #cam=dogs: line the four dogs up in the atrium for a close look (add &dogpose=walk|idle|lie).
+const DOG_CAM = DT.get('cam') === 'dogs';
+if (DOG_CAM) {
+  camera.position.set(11.6, 1.15, 8.6); controls.target.set(11.6, 0.36, 5); controls.autoRotate = false;
+  const xs = { Koda: 9.5, Rocco: 10.95, Amara: 12.4, Cookie: 13.6 };
+  const foc = dogs.find((d) => d.name === DT.get('dogfocus'));
+  if (foc) { camera.position.set(xs[foc.name] + 0.3, foc.h * 1.3, 5 + foc.h * 2.4); controls.target.set(xs[foc.name], foc.h * 0.75, 5); }
+  for (const d of dogs) { d.g.position.set(xs[d.name], 0, 5); d.g.rotation.y = Number(DT.get('dogrot') || -0.35); d.rest = Infinity; d.posed = DT.get('dogpose') || 'idle'; }
+  setInterval(() => { const el = document.getElementById('dogdbg') || Object.assign(document.body.appendChild(document.createElement('pre')), { id: 'dogdbg' }); el.style.display = 'none'; el.textContent = JSON.stringify(dogs.map((d) => ({ n: d.name, ok: !!d.mdl, ...(d.mdl ? d.mdl.dbg : {}), st: d.matStat }))); }, 1000);
+}
 function dogTarget(d) {
   const r = Math.random();
   const ids = Object.keys(people);
@@ -719,6 +861,48 @@ function stepPerson(p, dt, now) {
   }
 }
 function stepDog(d, dt, now) {
+  if (!d.mdl) return stepDogProc(d, dt, now);
+  d.phase += dt;
+  const sp = d.breed === 'terrier' ? 1.25 : 0.95;
+  let moving = false;
+  if (d.posed) {
+    // a still pose for #cam=dogs; &dogt= jumps the clip forward that many seconds
+    if (!d.posedDone) {
+      d.posedDone = true; d.mdl.mixer.stopAllAction(); d.mdl.cur = null;
+      dogAct(d, d.posed === 'walk' ? 'Walk' : d.posed === 'lie' ? 'Death' : 'Idle', 0, d.posed === 'lie' ? 0.7 : 1);
+      d.mdl.mixer.update(Number(DT.get('dogt') || 0));
+    }
+  } else {
+    if (!d.target && now > d.rest) d.target = dogTarget(d);
+    if (d.follow && d.target) d.target = [d.follow.model.position.x + 0.7, d.follow.model.position.z + 0.5];
+    if (d.target) {
+      tmp.set(d.target[0] - d.g.position.x, 0, d.target[1] - d.g.position.z);
+      const dist = tmp.length();
+      if (dist < 0.3) {
+        d.target = null; d.follow = null;
+        d.lying = d.nap ? Math.random() < 0.85 : Math.random() < 0.25;
+        d.rest = now + (d.nap ? 25000 + Math.random() * 30000 : 5000 + Math.random() * 12000);
+        d.idleKind = Math.random() < 0.5 ? 'Idle' : Math.random() < 0.6 ? 'Idle_2' : 'Idle_2_HeadLow';
+      } else {
+        moving = true; d.lying = false;
+        const want = Math.atan2(-tmp.z, tmp.x);
+        let dr = want - d.g.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr));
+        d.g.rotation.y += dr * Math.min(1, dt * 5);
+        d.g.position.addScaledVector(tmp.normalize(), Math.min(dist, sp * dt));
+      }
+    }
+    // stride cadence follows leg length: a little dog takes quicker steps
+    if (moving) dogAct(d, 'Walk', 0.25, Math.min(2.2, sp / (d.h * 1.45)));
+    else if (d.lying) dogAct(d, 'Death', 0.8, 0.35);   // a slow roll onto the side for a nap
+    else dogAct(d, d.idleKind || 'Idle', 0.4);
+  }
+  // reset the bones we bend, let the animation pose the rest, then bend ears and tail for this dog
+  const B = d.mdl.bones;
+  for (const k of ['Ear1L', 'Ear2L', 'Ear3L', 'Ear1R', 'Ear2R', 'Ear3R', 'Tail1', 'Tail2', 'Tail3', 'Tail4', 'Tail5', 'Tail6']) if (B[k] && d.mdl.rest[k]) B[k].quaternion.copy(d.mdl.rest[k]);
+  d.mdl.mixer.update(dt);
+  dogBend(d);
+}
+function stepDogProc(d, dt, now) {
   d.phase += dt;
   if (!d.target && now > d.rest) d.target = dogTarget(d);
   if (d.follow && d.target) { d.target = [d.follow.model.position.x + 0.7, d.follow.model.position.z + 0.5]; }
