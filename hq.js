@@ -216,12 +216,14 @@ export function buildHQ(C) {
     put('mid_century_lounge_chair', L.x + 2.3, 0.03, L.z + 1.6, -Math.PI * 0.62); put('modern_arm_chair_01', L.x + 2.2, 0.03, L.z - 0.6, -Math.PI * 0.4);
     put('throw_pillows_01', L.x - 0.6, 0.45, L.z - 1.85, 0);
     put('side_table_01', L.x - 2.2, 0.03, L.z - 1.9, 0); put('brass_vase_01', L.x - 0.4, 0.45, L.z + 0.5, 0, 0.3);
-    // the hearth: low stone mass with a long fire, facing the sofas
+    // the hearth: a long LOW stone fire table at seating height (no tall mass), so the bar and its bottle wall stay in view
     const hz = L.z + 3.3; const st = stone(3, 1.2);
-    box(6, 0.42, 0.9, st, L.x - 0.2, 0.21, hz); box(3.4, 2.4, 0.9, st, L.x - 0.2, 1.2 + 0.0, hz + 0.25);
-    box(2.2, 0.55, 0.3, M('#0d0b0a', 0.9), L.x - 0.2, 0.85, hz - 0.1);
-    const fire = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.35), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff8a3a').multiplyScalar(3.2) })); fire.position.set(L.x - 0.2, 0.75, hz - 0.26); fire.rotation.y = Math.PI; fire.userData.live = true; scene.add(fire);
-    box(3.6, 0.08, 1.0, walnut(2, 0.3), L.x - 0.2, 2.44, hz + 0.25);
+    box(6, 0.32, 1.0, st, L.x - 0.2, 0.16, hz);                                   // the low stone plinth
+    box(4.2, 0.18, 0.62, M('#0d0b0a', 0.9), L.x - 0.2, 0.41, hz);                  // the firebox, sunk in the stone
+    box(6.1, 0.04, 1.08, walnut(2, 0.3), L.x - 0.2, 0.34, hz);                     // walnut lip
+    for (const s of [-1, 1]) box(4.2, 0.22, 0.012, M('#d9e4ea', 0.05, 0, { transparent: true, opacity: 0.18 }), L.x - 0.2, 0.61, hz + s * 0.31, scene, false);   // glass wind guards
+    const fire = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 0.24), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff8a3a').multiplyScalar(3.2), side: THREE.DoubleSide })); fire.position.set(L.x - 0.2, 0.62, hz); fire.userData.live = true; fire.userData.noCollide = true; scene.add(fire);
+    const fire2 = fire.clone(); fire2.scale.set(0.9, 0.7, 1); fire2.position.y = 0.58; fire2.rotation.y = Math.PI / 2 * 0.0; fire2.position.z = hz + 0.05; scene.add(fire2);
     const fl = lamp(L.x - 0.2, hz - 0.9, '#ff9a4a', 6, 7, 0.9);
     updates.push((now) => { fl.intensity = 5 + Math.sin(now / 90) * 0.8 + Math.sin(now / 37) * 0.6; fire.material.color.setRGB(3.2 + Math.sin(now / 70) * 0.35, 1.5, 0.45); });
     // floor lamps: brass pole, linen shade, warm pool of light
