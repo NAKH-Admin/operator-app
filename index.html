@@ -413,6 +413,9 @@ async function enablePush() {
   const perm = await Notification.requestPermission();
   if (perm !== 'granted') { toast('Alerts are off in Settings'); return; }
   const reg = await navigator.serviceWorker.ready;
+  // A subscription made with an older Mac's key won't work with the new one: drop it first.
+  const old = await reg.pushManager.getSubscription();
+  if (old) await old.unsubscribe().catch(() => {});
   const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(CONFIG.vapidPublicKey) });
   await rpc('op_app_subscribe', { p_sub: sub.toJSON() });
   $('notify').textContent = 'Alerts on'; toast('Alerts on');
