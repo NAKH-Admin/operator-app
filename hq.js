@@ -115,7 +115,7 @@ export function buildHQ(C) {
     const hole = new THREE.Path(); hole.absarc(0, 0, 8, 0, Math.PI * 2, true); sh.holes.push(hole); ceiling(sh, T2, plaster); }
   { const wm = walnut(0.9, 0.9); ceiling(new THREE.Shape([new THREE.Vector2(XW, -D / 2), new THREE.Vector2(W / 2, -D / 2), new THREE.Vector2(W / 2, D / 2), new THREE.Vector2(XW, D / 2)]), TALL, wm); }
   { const dl = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff1dc').multiplyScalar(1.3) }); const dg = new THREE.CircleGeometry(0.09, 20);
-    for (let x = -21; x < XW; x += 3) for (let z = -14; z <= 14; z += 3) { if (Math.hypot(x, z) < 9) continue; if (OFFICES.some((o) => Math.abs(x - o.x) < OW / 2 + 0.2 && Math.abs(z - o.z) < OD / 2 + 0.2)) continue; const d = new THREE.Mesh(dg, dl); d.rotation.x = Math.PI / 2; d.position.set(x, T2 - 0.01, z); scene.add(d); } }
+    for (let x = -21; x < XW; x += 3) for (let z = -14; z <= 14; z += 3) { if (Math.hypot(x, z) < 9) continue; if (OFFICES.some((o) => Math.abs(x - o.x) < o.w / 2 + 0.2 && Math.abs(z - o.z) < OD / 2 + 0.2)) continue; const d = new THREE.Mesh(dg, dl); d.rotation.x = Math.PI / 2; d.position.set(x, T2 - 0.01, z); scene.add(d); } }
   // walnut beams under the main ceiling: Wright's long horizontal lines
   for (let z = -12; z <= 12; z += 4) if (Math.abs(z) > 8.5) { const b = new THREE.Mesh(new THREE.PlaneGeometry(XW + W / 2, 0.45), walnut(10, 0.2)); b.rotation.x = Math.PI / 2; b.position.set((XW - W / 2) / 2, T2 - 0.02, z); scene.add(b); }
   for (const z of [-11, -3, 5, 13]) { const u = new THREE.SpotLight('#ffd2a0', HI ? 22 : 12, 9, 1.1, 0.9, 1.4); u.visible = false; u.position.set(XW + 0.5, 3.6, z); u.target.position.set(W / 2 - 3, TALL, z); scene.add(u, u.target); }
@@ -273,38 +273,32 @@ export function buildHQ(C) {
     put('marble_bust_01', BR.x - 3.6, 1.0, BR.z - 3.6, 0.8, 0.5); box(0.6, 1.0, 0.6, mat.marble, BR.x - 3.6, 0.5, BR.z - 3.6); }
 
   // ---------- each office, done up for its owner ----------
-  const LX = (o, lx) => o.x + lx, LZ = (o, lz) => o.z + o.front * lz, IN = (o) => (o.front > 0 ? 0 : Math.PI);
+  // things set against a side wall (|lx| past 1.5) move out with the wall now that offices are wider than OW
+  const LX = (o, lx) => o.x + lx + (Math.abs(lx) > 1.5 ? Math.sign(lx) * (o.w - OW) / 2 : 0), LZ = (o, lz) => o.z + o.front * lz, IN = (o) => (o.front > 0 ? 0 : Math.PI);
   const RIGHT = -Math.PI / 2, LEFT = Math.PI / 2; let FROST = null;
   for (const o of OFFICES) {
     const fz = o.z + o.front * OD / 2, dz = o.z - o.front * 0.6, col = CREW[o.id].color;
     // a walnut ceiling and soffit, brass edges on the glass
-    { const c = new THREE.Mesh(new THREE.PlaneGeometry(OW, OD), walnut(3, 3)); c.rotation.x = Math.PI / 2; c.position.set(o.x, 3.2, o.z); scene.add(c); }
-    box(OW + 0.1, T2 - 3.2, 0.14, walnut(3, 0.7), o.x, (T2 + 3.2) / 2, fz, scene, false);
-    for (const s of [-1, 1]) box(0.14, T2 - 3.2, OD, walnut(3, 0.7), o.x + s * OW / 2, (T2 + 3.2) / 2, o.z, scene, false);
-    box(OW - 1.3, 0.03, 0.07, brass, o.x - 0.6, 0.02, fz, scene, false);
-    // close the gap to the next office in the row: a solid walnut pier, full height, with a brass inlay and a sconce
-    { const next = OFFICES.filter((n) => n.front === o.front && n.x > o.x).sort((a, b) => a.x - b.x)[0];
-      if (next) { const x0p = o.x + OW / 2 + 0.06, x1p = next.x - OW / 2 - 0.06, gw = x1p - x0p;
-        if (gw > 0.05) { const px = (x0p + x1p) / 2, pf = o.z + o.front * (OD / 2 - 0.01);
-          box(gw, T2, OD - 0.02, walnut(gw / 1.1 + 0.3, T2 / 1.1), px, T2 / 2, o.z);
-          box(0.03, T2 - 0.6, 0.02, brass, px, T2 / 2, pf + o.front * 0.012, scene, false);
-          const sc = box(0.16, 0.26, 0.08, M('#f3e6cf', 0.9, 0, { emissive: '#ffcf8a', emissiveIntensity: 0.9 }), px, 2.15, pf + o.front * 0.05, scene, false); sc.castShadow = false; } } }
+    { const c = new THREE.Mesh(new THREE.PlaneGeometry(o.w, OD), walnut(3, 3)); c.rotation.x = Math.PI / 2; c.position.set(o.x, 3.2, o.z); scene.add(c); }
+    box(o.w, T2 - 3.2, 0.14, walnut(3, 0.7), o.x, (T2 + 3.2) / 2, fz, scene, false);
+    for (const s of [-1, 1]) if (s < 0 || o.last) box(0.14, T2 - 3.2, OD, walnut(3, 0.7), o.x + s * o.w / 2, (T2 + 3.2) / 2, o.z, scene, false);
+    box(o.w - 1.3, 0.03, 0.07, brass, o.x - 0.6, 0.02, fz, scene, false);
     // front-row offices back onto the open front of the building: give them a real back. A walnut credenza wall,
     // frosted glass above it to the ceiling (the overview still reads through it), and a walnut panel the wall screen hangs on.
     if (o.front < 0) {
       const bz = o.z + OD / 2 - 0.06;
-      box(OW, 0.95, 0.42, walnut(4, 0.9), o.x, 0.475, bz - 0.15);
-      box(OW + 0.02, 0.03, 0.46, mat.marble, o.x, 0.965, bz - 0.15, scene, false);
-      box(OW, 0.025, 0.02, brass, o.x, 0.06, bz - 0.37, scene, false);
+      box(o.w, 0.95, 0.42, walnut(4, 0.9), o.x, 0.475, bz - 0.15);
+      box(o.w, 0.03, 0.46, mat.marble, o.x, 0.965, bz - 0.15, scene, false);
+      box(o.w, 0.025, 0.02, brass, o.x, 0.06, bz - 0.37, scene, false);
       const frost = FROST ||= new THREE.MeshStandardMaterial({ color: '#cfc7ba', roughness: 0.6, metalness: 0, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false });
-      const fg = new THREE.Mesh(new THREE.PlaneGeometry(OW, 3.2 - 0.98), frost); fg.position.set(o.x, 0.98 + (3.2 - 0.98) / 2, bz + 0.05); scene.add(fg);
-      for (let k = 0; k <= 4; k++) box(0.04, 3.2 - 0.98, 0.05, darkBronze, o.x - OW / 2 + k * OW / 4, 0.98 + (3.2 - 0.98) / 2, bz + 0.05, scene, false);
+      const fg = new THREE.Mesh(new THREE.PlaneGeometry(o.w, 3.2 - 0.98), frost); fg.position.set(o.x, 0.98 + (3.2 - 0.98) / 2, bz + 0.05); scene.add(fg);
+      for (let k = 0; k <= 4; k++) box(0.04, 3.2 - 0.98, 0.05, darkBronze, o.x - o.w / 2 + k * o.w / 4, 0.98 + (3.2 - 0.98) / 2, bz + 0.05, scene, false);
       box(2.95, 1.6, 0.03, walnut(2.6, 1.4), o.x, 1.9, bz + 0.025);
       box(2.75, 0.02, 0.03, brass, o.x, 1.16, bz - 0.01, scene, false);
     }
     // art-glass band across the top of the glass, in the owner's colour (Wright's light screens)
     { const ag = canvas(512, 64, (g, w, h) => { g.fillStyle = 'rgba(255,240,220,.22)'; g.fillRect(0, 0, w, h); g.strokeStyle = '#3a2a1e'; g.lineWidth = 4; for (let x = 0; x <= w; x += 64) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } g.strokeRect(2, 2, w - 4, h - 4); g.fillStyle = col; for (let x = 24; x < w; x += 128) g.fillRect(x, 20, 16, 24); g.fillStyle = '#e8c48a'; for (let x = 88; x < w; x += 128) g.fillRect(x, 26, 12, 12); });
-      const p = new THREE.Mesh(new THREE.PlaneGeometry(OW - 1.3, 0.38), new THREE.MeshStandardMaterial({ map: ag, transparent: true, emissive: '#ffffff', emissiveMap: ag, emissiveIntensity: 0.25, side: THREE.DoubleSide })); p.position.set(o.x - 0.6, 2.88, fz + o.front * 0.035); scene.add(p); }
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(o.w - 1.3, 0.38), new THREE.MeshStandardMaterial({ map: ag, transparent: true, emissive: '#ffffff', emissiveMap: ag, emissiveIntensity: 0.25, side: THREE.DoubleSide })); p.position.set(o.x - 0.6, 2.88, fz + o.front * 0.035); scene.add(p); }
     // warm light at the desk
     lamp(LX(o, -0.8), dz, '#ffd9a8', 1.6, 3.5, 1.5); lamp(o.x, o.z, '#ffe6c8', 4, 7, 3.0);
     // personal things
@@ -392,9 +386,9 @@ export function buildHQ(C) {
   // ---------- THE MAILROOM: Hermes' room, west end of the front row, opened up into a wider space ----------
   { const o = OFFICES.find((x) => x.id === 'mail');
     if (o) {
-      const x0 = -W / 2 + 0.15, x1 = o.x - OW / 2, cx = (x0 + x1) / 2, ww = x1 - x0, z0 = o.z - OD / 2, z1 = o.z + OD / 2, cz = o.z;
+      const x0 = -W / 2 + 0.15, x1 = o.x - o.w / 2, cx = (x0 + x1) / 2, ww = x1 - x0, z0 = o.z - OD / 2, z1 = o.z + OD / 2, cz = o.z;
       // open the office's west wall and move its bookshelf: the office and the annex become one room
-      scene.traverse((m) => { if (Math.abs(m.position.x - x1) < 0.02 && Math.abs(m.position.z - o.z) < 0.02 && m.isMesh) m.visible = false; if (m.isGroup && Math.abs(m.position.x - (o.x - OW / 2 + 0.25)) < 0.02 && Math.abs(m.position.z - (o.z - o.front * 0.4)) < 0.02) m.visible = false; });
+      scene.traverse((m) => { if (Math.abs(m.position.x - x1) < 0.02 && Math.abs(m.position.z - o.z) < 0.02 && m.isMesh) m.visible = false; if (m.isGroup && Math.abs(m.position.x - (o.x - o.w / 2 + 0.25)) < 0.02 && Math.abs(m.position.z - (o.z - o.front * 0.4)) < 0.02) m.visible = false; });
       // floor, ceiling, glass front and a soffit, matching the offices
       const fl = new THREE.Mesh(new THREE.PlaneGeometry(ww, OD), S('large_floor_tiles_02', ww / 1.5, OD / 1.5, { tint: '#d9d0c4' })); fl.rotation.x = -Math.PI / 2; fl.position.set(cx, 0.014, cz); fl.receiveShadow = true; scene.add(fl);
       { const c = new THREE.Mesh(new THREE.PlaneGeometry(ww, OD), walnut(3, 3)); c.rotation.x = Math.PI / 2; c.position.set(cx, 3.2, cz); scene.add(c); }

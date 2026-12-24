@@ -331,19 +331,22 @@ const OFFICES = [];
 const backRow = ['money', 'nakh', 'kay', 'growth', 'properties', 'ssk'];
 const frontRow = ['mail', 'systems', 'home', 'coach', 'guardian'];
 const OW = 5.2, OD = 5.6;
-backRow.forEach((id, i) => OFFICES.push({ id, x: -15.6 + i * OW * 1.2, z: -D / 2 + 0.3 + OD / 2, front: 1 }));
-frontRow.forEach((id, i) => OFFICES.push({ id, x: -16.1 + i * OW * 1.25, z: D / 2 - 0.3 - OD / 2, front: -1 }));
+// each row runs end to end with no gaps: neighbours share one thin wall (no thick filler between offices). The row's
+// outer ends stay where they always were; o.w is the office's own width, o.last marks the end of its row.
+const officeRow = (ids, x0, x1, z, front) => { const w = (x1 - x0) / ids.length; ids.forEach((id, i) => OFFICES.push({ id, x: x0 + w * (i + 0.5), z, w, front, last: i === ids.length - 1 })); };
+officeRow(backRow, -18.2, 18.2, -D / 2 + 0.3 + OD / 2, 1);
+officeRow(frontRow, -18.7, 12.5, D / 2 - 0.3 - OD / 2, -1);
 const monitors = {}, wallScreens = {};
 for (const o of OFFICES) {
   const c = CREW[o.id];
   const fz = o.z + o.front * OD / 2;                         // the glass front
   // floor inset and glow strip in the agent's colour
-  box(OW - 0.2, 0.015, OD - 0.2, mat.carpet, o.x, 0.012, o.z, scene, false);
-  strip(OW - 0.3, 0.05, c.color, o.x, fz - o.front * 0.12);
-  // side walls (solid, dark panels) and the glass front with a door gap on one side
-  for (const s of [-1, 1]) box(0.12, H, OD, mat.panel, o.x + s * OW / 2, H / 2, o.z);
-  box(OW - 1.3, H, 0.05, mat.glass, o.x - 0.6, H / 2, fz, scene, false);
-  box(OW, 0.1, 0.12, mat.trim, o.x, H - 0.05, fz);
+  box(o.w - 0.2, 0.015, OD - 0.2, mat.carpet, o.x, 0.012, o.z, scene, false);
+  strip(o.w - 0.3, 0.05, c.color, o.x, fz - o.front * 0.12);
+  // side walls (solid, dark panels; one thin wall shared with the next office, so only the row's last office builds its east wall) and the glass front with a door gap on one side
+  for (const s of [-1, 1]) if (s < 0 || o.last) box(0.12, H, OD, mat.panel, o.x + s * o.w / 2, H / 2, o.z);
+  box(o.w - 1.3, H, 0.05, mat.glass, o.x - 0.6, H / 2, fz, scene, false);
+  box(o.w, 0.1, 0.12, mat.trim, o.x, H - 0.05, fz);
   // desk facing the door, chair, wall screen behind
   const dz = o.z - o.front * 0.6;
   box(2.2, 0.06, 0.9, mat.wood, o.x, 0.98, dz, scene); box(2.1, 0.92, 0.05, mat.black, o.x, 0.46, dz - o.front * 0.4);
@@ -359,16 +362,16 @@ for (const o of OFFICES) {
   const ws = box(2.6, 1.3, 0.05, mat.screen, o.x, 1.9, o.z - o.front * (OD / 2 - 0.08)); wallScreens[o.id] = ws;
   const cg = new THREE.Group(); cg.position.set(o.x, 0, dz - o.front * 0.95); chair(cg, o.front > 0 ? 0 : Math.PI); scene.add(cg); cg.userData.live = true; c.chairObj = cg; c.chairHome = cg.position.clone();
   // a small sofa and a plant, so it feels like a real office
-  const sg = sofa(o.x - OW / 2 + 0.75, o.z + o.front * 1.25, o.front > 0 ? Math.PI / 2 : -Math.PI / 2, mat.fabric); sg.scale.set(0.55, 1, 0.8);
-  plant(o.x + OW / 2 - 0.55, o.z - o.front * (OD / 2 - 0.6), 0.8);
+  const sg = sofa(o.x - o.w / 2 + 0.75, o.z + o.front * 1.25, o.front > 0 ? Math.PI / 2 : -Math.PI / 2, mat.fabric); sg.scale.set(0.55, 1, 0.8);
+  plant(o.x + o.w / 2 - 0.55, o.z - o.front * (OD / 2 - 0.6), 0.8);
   if (!SMALL) lamp(o.x, o.z, c.color, 2.2, 6, 2.9);
   // name on the glass
   const lab = document.createElement('div'); lab.className = 'room'; lab.style.color = c.color; lab.style.opacity = '.85'; lab.textContent = NAMES[o.id];
   const lo = new CSS2DObject(lab); lo.position.set(o.x - 0.6, 2.75, fz); scene.add(lo);
   c.desk = [o.x, dz - o.front * 0.7];
   c.face = o.front > 0 ? 0 : Math.PI;   // facing the monitor and the door
-  c.door = [o.x + OW / 2 - 0.6, fz + o.front * 0.8];
-  c.doorIn = [o.x + OW / 2 - 0.6, fz - o.front * 0.8];
+  c.door = [o.x + o.w / 2 - 0.6, fz + o.front * 0.8];
+  c.doorIn = [o.x + o.w / 2 - 0.6, fz - o.front * 0.8];
   c.chair = [o.x, dz - o.front * 0.95];
   c.office = o;
 }
@@ -431,7 +434,7 @@ const SPOTS = {
 const DOOR = { boardroom: [BR.x + BR.w / 2 + 0.8, BR.z - 3.8] };
 const DOOR_IN = { boardroom: [BR.x + BR.w / 2 - 0.9, BR.z - 3.8] };
 function zoneOf(x, z) {
-  for (const o of OFFICES) if (Math.abs(x - o.x) < OW / 2 && Math.abs(z - o.z) < OD / 2) return 'office:' + o.id;
+  for (const o of OFFICES) if (Math.abs(x - o.x) < o.w / 2 && Math.abs(z - o.z) < OD / 2) return 'office:' + o.id;
   if (x < BR.x + BR.w / 2) return 'boardroom';
   return 'open';
 }
@@ -506,9 +509,9 @@ function pendant(x, z, y = 2.45, color = '#ffe2b8') {
   SWAY.push({ g, len: 3.2 - y + 0.1, ax: 0, az: 0, vx: (Math.random() - 0.5) * 0.02, vz: (Math.random() - 0.5) * 0.02 });
 }
 for (const o of OFFICES) {
-  const side = o.x - OW / 2 + 0.25;
+  const side = o.x - o.w / 2 + 0.25;
   bookshelf(side, o.z - o.front * 0.4, Math.PI / 2);
-  art(o.x + OW / 2 - 0.09, 1.85, o.z + o.front * 1.2, -Math.PI / 2, 1.1, 0.75, OFFICES.indexOf(o));
+  art(o.x + o.w / 2 - 0.09, 1.85, o.z + o.front * 1.2, -Math.PI / 2, 1.1, 0.75, OFFICES.indexOf(o));
   const dz = o.z - o.front * 0.6;
   deskLamp(o.x - 0.8, dz, o.front > 0 ? 0 : Math.PI);
   const rug = new THREE.Mesh(new THREE.CircleGeometry(1.0, 40), M(new THREE.Color(CREW[o.id].color).lerp(new THREE.Color('#15161a'), 0.86), 1));
@@ -551,15 +554,15 @@ if (STYLE === 'prairie') {
   for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; box(0.9, 0.22, 0.5, stone, Math.cos(a) * 2.9, 0.68, -0.3 + Math.sin(a) * 2.9).rotation.y = -a; }
   for (const o of OFFICES) {
     const fz = o.z + o.front * OD / 2, col = M(CREW[o.id].color, 0.5, 0, { emissive: CREW[o.id].color, emissiveIntensity: 0.15 });
-    for (let k = 0; k < 4; k++) box(0.04, H - 0.4, 0.06, fascia, o.x - 0.6 - (OW - 1.3) / 2 + 0.4 + k * ((OW - 2.1) / 3), (H - 0.4) / 2 + 0.2, fz, scene, false);
-    for (const y of [0.9, 2.2, 2.6]) box(OW - 1.3, 0.04, 0.06, fascia, o.x - 0.6, y, fz, scene, false);
+    for (let k = 0; k < 4; k++) box(0.04, H - 0.4, 0.06, fascia, o.x - 0.6 - (o.w - 1.3) / 2 + 0.4 + k * ((o.w - 2.1) / 3), (H - 0.4) / 2 + 0.2, fz, scene, false);
+    for (const y of [0.9, 2.2, 2.6]) box(o.w - 1.3, 0.04, 0.06, fascia, o.x - 0.6, y, fz, scene, false);
     for (let k = 0; k < 3; k++) box(0.18, 0.18, 0.07, col, o.x - 0.6 - 0.8 + k * 0.8, 2.4, fz, scene, false);
   }
 } else if (STYLE === 'rams') {
   // Rams: one Braun-orange accent, a precise grid, nothing shouting
   const orange = M('#ff5a1f', 0.45);
   box(1.2, 0.04, 0.04, orange, 0, 1.06, 1.6, scene, false);
-  for (const o of OFFICES) box(0.12, 0.12, 0.02, orange, o.x + OW / 2 - 0.5, 1.4, o.z + o.front * OD / 2 + o.front * 0.04, scene, false);
+  for (const o of OFFICES) box(0.12, 0.12, 0.02, orange, o.x + o.w / 2 - 0.5, 1.4, o.z + o.front * OD / 2 + o.front * 0.04, scene, false);
   const clock = cyl(0.45, 0.06, M('#f4f2ee', 0.5), 0, 2.2, -D / 2 + 0.25, scene, 48); clock.rotation.x = Math.PI / 2;
   box(0.04, 0.34, 0.02, M('#2b2b2b', 0.5), 0, 2.27, -D / 2 + 0.3, scene, false); box(0.03, 0.26, 0.02, orange, 0.08, 2.2, -D / 2 + 0.31, scene, false).rotation.z = -1.1;
   for (let x = -W / 2 + 2; x < W / 2; x += 2) box(0.01, 0.005, D - 1, M('#bdbab4', 0.9), x, 0.006, 0, scene, false);
