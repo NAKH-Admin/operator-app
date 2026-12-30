@@ -412,7 +412,7 @@ const GLYPHS = {
 };
 const glyph = (id, size, live) => `<span class="glyph ${live ? 'live' : ''}" style="--c:${colorOf(id)};${size ? `--s:${size}px` : ''}"><svg viewBox="0 0 24 24" fill="currentColor">${GLYPHS[id] || GLYPHS.chief}</svg></span>`;
 
-const NAME_IDS = { Arc: 'chief', Mint: 'money', Dean: 'nakh', Reach: 'growth', Stark: 'kay', Sage: 'ssk', Ridge: 'properties', Alfred: 'home', Caddie: 'coach', Volt: 'systems', Ward: 'guardian', Hermes: 'mail' };
+const NAME_IDS = { Six: 'chief', Mira: 'money', Doc: 'nakh', Valk: 'growth', Ace: 'kay', Ela: 'ssk', Castle: 'properties', Rook: 'home', Buck: 'coach', Doki: 'systems', Warden: 'guardian', Echo: 'mail', Arc: 'chief', Mint: 'money', Dean: 'nakh', Reach: 'growth', Stark: 'kay', Sage: 'ssk', Ridge: 'properties', Alfred: 'home', Caddie: 'coach', Volt: 'systems', Ward: 'guardian', Hermes: 'mail' };
 const agentIdByName = (data, name) => ((data.crew || []).find((a) => a.name === name) || {}).id || NAME_IDS[name];
 
 // The living reactor: hairline ring, 60 ticks (slow), 10 segments (counter), cyan ring and a breathing core.
