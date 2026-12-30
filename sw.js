@@ -8,9 +8,14 @@ self.addEventListener('push', (e) => {
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window' }).then((list) => {
-    for (const c of list) if ('focus' in c) return c.focus();
-    return self.clients.openWindow('./');
+  // open the card in Arc (it reads #card on load and on hashchange); no id, just open Arc
+  // a card id opens the card; a screen ('brief', 'wrap', 'needs') opens that screen
+  const d = e.notification.data || {}, id = d.id, screen = d.screen;
+  const url = id ? './#card=' + encodeURIComponent(id) : screen ? './#screen=' + encodeURIComponent(screen) : './';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const arc = list.find((c) => !/bunker\.html/.test(c.url) && 'focus' in c);
+    if (arc) return ((id || screen) && 'navigate' in arc ? arc.navigate(new URL(url, self.registration.scope).href) : Promise.resolve(arc)).then((c) => (c || arc).focus(), () => arc.focus());
+    return self.clients.openWindow(url);
   }));
 });
 

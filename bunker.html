@@ -87,6 +87,8 @@ import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import './live.js';    // window.OpLive: instant sync with Arc on every device (shared with index.html)
+import './voice.js';   // window.OpVoice: the same pause-to-think mic as Arc
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -94,6 +96,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { buildHQ } from './hq.js';
+import { createCC } from './cc.js';
 
 const CONFIG = { supabaseUrl: 'https://iptujnpsapezqyetredr.supabase.co', publishableKey: 'sb_publishable_f5HbvKgYe9P6sp2QAEuL7w_xQO7VN4K' };
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
@@ -454,17 +457,36 @@ function route(from, to) {
 }
 
 // ---------- details: bookshelves, art, desk lamps, rugs, pendants, coffee steam ----------
-// a little live-looking dashboard for each office's wall screen, in the agent's colour
-function dashTexture(col, seed) {
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const g = cv.getContext('2d');
-  let s = seed || 1; const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
-  g.fillStyle = '#07090d'; g.fillRect(0, 0, 512, 256);
-  g.fillStyle = col; g.globalAlpha = 0.9; g.fillRect(24, 22, 120, 10); g.globalAlpha = 0.35; g.fillRect(24, 40, 70, 6);
-  g.globalAlpha = 0.8; for (let i = 0; i < 10; i++) { const h = 30 + rnd() * 110; g.fillRect(24 + i * 22, 220 - h, 14, h); }
-  g.globalAlpha = 1; g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); for (let i = 0; i <= 12; i++) { const x = 270 + i * 18, y = 150 - rnd() * 80 - i * 3; i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
-  g.globalAlpha = 0.25; for (let i = 0; i < 4; i++) g.fillRect(270, 186 + i * 12, 120 + rnd() * 100, 5);
-  g.globalAlpha = 0.9; g.beginPath(); g.arc(460, 60, 26, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (0.4 + rnd() * 0.5)); g.lineWidth = 7; g.stroke();
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+// each office's wall screen shows that agent for real: status, what they're on, open / waiting / done today / cards.
+// Redrawn only when something on it changes.
+function agentScreen(ws, a, on) {
+  const jobs = (data?.jobs || []).filter((j) => j.agent === a.id);
+  const open = jobs.filter((j) => j.status === 'open').length, wait = jobs.filter((j) => j.status === 'waiting').length;
+  const last = (data?.events || []).find((e) => e.agent === a.id && e.type !== 'started');
+  const key = [on, a.doing, open, wait, a.done_today, a.open_cards, last?.id].join('|');
+  if (ws.userData.key === key) return; ws.userData.key = key;
+  const col = CREW[a.id]?.color || '#d8b46a';
+  const u = ws.userData; if (!u.cv) { u.cv = document.createElement('canvas'); u.cv.width = 1024; u.cv.height = 512; u.tex = new THREE.CanvasTexture(u.cv); u.tex.colorSpace = THREE.SRGBColorSpace;
+    const d = new THREE.MeshStandardMaterial({ color: '#000', emissive: '#fff', emissiveMap: u.tex, emissiveIntensity: 0.9, roughness: 0.95, envMapIntensity: 0 }); u.on = [mat.screen, mat.screen, mat.screen, mat.screen, d, d]; u.mat = d; }
+  const g = u.cv.getContext('2d'), W2 = 1024, H2 = 512;
+  g.fillStyle = '#06080c'; g.fillRect(0, 0, W2, H2);
+  g.fillStyle = col; g.globalAlpha = 0.14; g.fillRect(0, 0, W2, 96); g.globalAlpha = 1; g.fillRect(0, 92, W2, 4);
+  g.font = '600 54px -apple-system, Helvetica'; g.textBaseline = 'middle'; g.fillStyle = '#f4f1ea'; g.fillText(a.name || NAMES[a.id] || 'Arc', 40, 50);
+  g.font = '600 30px -apple-system, Helvetica'; g.textAlign = 'right'; g.fillStyle = on ? '#7fd1a3' : '#8d8b86'; g.fillText(on ? '● WORKING' : 'ON BREAK', W2 - 40, 50); g.textAlign = 'left';
+  // what they're on (two lines), or the last thing they finished
+  const line = on ? (a.doing || 'Working') : last ? 'Last: ' + last.text : 'Nothing running';
+  g.font = '400 36px -apple-system, Helvetica'; g.fillStyle = '#dcd8cf';
+  const words = String(line).replace(/\s+/g, ' ').split(' '); let l1 = '', l2 = '';
+  for (const w of words) { if (!l2 && g.measureText(l1 + ' ' + w).width < W2 - 80) l1 = (l1 ? l1 + ' ' : '') + w; else l2 = (l2 ? l2 + ' ' : '') + w; }
+  if (g.measureText(l2).width > W2 - 80) { while (l2 && g.measureText(l2 + '…').width > W2 - 80) l2 = l2.slice(0, -1); l2 += '…'; }
+  g.fillText(l1, 40, 150); if (l2) g.fillText(l2, 40, 198);
+  // four tiles
+  const tiles = [[open, 'OPEN'], [wait, 'WAITING'], [a.done_today || 0, 'DONE TODAY'], [a.open_cards || 0, 'NEED YOU']];
+  tiles.forEach(([v, lab], i) => { const x = 40 + i * 240, y = 262;
+    g.fillStyle = i === 3 && v ? 'rgba(239,138,128,.18)' : 'rgba(255,255,255,.06)'; g.fillRect(x, y, 220, 200);
+    g.fillStyle = i === 3 && v ? '#ffb4aa' : i === 2 && v ? '#a9e8c4' : '#f4f1ea'; g.font = '650 96px -apple-system, Helvetica'; g.fillText(String(v), x + 24, y + 86);
+    g.fillStyle = '#8d8b86'; g.font = '600 24px -apple-system, Helvetica'; g.fillText(lab, x + 26, y + 164); });
+  u.tex.needsUpdate = true; u.mat.emissiveIntensity = on ? 0.95 : 0.45; ws.material = u.on;
 }
 function artTexture(seed) {
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 192; const g = cv.getContext('2d');
@@ -2608,7 +2630,15 @@ if (DOG_CAM) {
 }
 
 // ---------- live data ----------
-let data = null;
+let data = null, DOCK = null;
+async function rpc(fn, args) {
+  const res = await fetch(`${CONFIG.supabaseUrl}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: CONFIG.publishableKey, 'content-type': 'application/json' }, body: JSON.stringify({ p_token: TOKEN, ...args }) });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const t = await res.text(); return t ? JSON.parse(t) : null;
+}
+// the command center: stats, Needs you, Today, the command bar, TV mode (app/cc.js)
+const CC = createCC({ rpc, changed: () => window.OpLive?.changed(), demo: hash.has('demo'), colors: Object.fromEntries(Object.entries(CREW).map(([k, v]) => [k, v.color])), names: { ...NAMES, chief: 'Arc' },
+  onAgent: (id) => { DOCK?.goAgent(id); showPanel(id); }, dock: () => DOCK });
 async function refresh() {
   try {
     const res = await fetch(`${CONFIG.supabaseUrl}/rest/v1/rpc/op_app_home`, {
@@ -2625,6 +2655,7 @@ const seenHandoffs = new Set();
 // debug: working agents not in their office ~20 s after they started working
 window.__officeCheck = () => { const now = performance.now(), bad = []; for (const p of Object.values(people)) { if (p.state !== 'working' || !p.workSince || now - p.workSince < 20000) continue; const [dx, dz] = deskSpot(p.id); const d = Math.hypot(p.model.position.x - dx, p.model.position.z - dz); if (d > 1.6) bad.push(p.id + ':' + d.toFixed(1)); } return bad; };
 function applyData() {
+  if (data) CC.update(data);   // the panels don't wait for the 3D crew to load
   if (!data || !base) return;
   const crew = data.crew || [];
   const st = data.state || {};
@@ -2641,7 +2672,7 @@ function applyData() {
     const t = p.el.querySelector('.t');
     if (p.state === 'working') { t.style.display = 'inline-block'; t.textContent = (a.doing || 'Working').replace(/\s+/g, ' '); } else t.style.display = 'none';
     for (const m of [].concat(monitors[a.id])) { if (Array.isArray(m.material)) m.material[5] = p.state === 'working' ? mat.screenOn : mat.screen; else m.material = p.state === 'working' ? mat.screenOn : mat.screen; }
-    if (wallScreens[a.id]) { const ws = wallScreens[a.id]; if (!ws.userData.on) { const t = dashTexture(CREW[a.id].color, a.id.length * 7 + a.id.charCodeAt(0)); const d = new THREE.MeshStandardMaterial({ color: '#000', emissive: '#fff', emissiveMap: t, emissiveIntensity: 0.55, roughness: 0.4 }); ws.userData.on = [mat.screen, mat.screen, mat.screen, mat.screen, d, d]; } ws.material = p.state === 'working' ? ws.userData.on : mat.screen; }
+    if (wallScreens[a.id]) agentScreen(wallScreens[a.id], a, p.state === 'working');
     if (lineup) { p.state = 'idle'; t.style.display = 'none'; continue; }
     // work means: in your own office, at your desk. Finish the current motion (<= 1.5 s), then the enforcer walks them back.
     if (p.state === 'working' && was !== 'working') { const now = performance.now(); p.workSince = now; p.workAt = now + ((p.hobby || p.gameId || p.activity || p.zen) ? 1500 : 0); p.lingerUntil = 0; }
@@ -2921,6 +2952,7 @@ function showPanel(id) {
     <p class="now">${a.state === 'working' ? '<b>Working:</b> ' + esc(a.doing || '') : 'On break' + (last ? ' · last: ' + esc(last.text) : '')}</p>
     ${a.open_cards ? `<p class="now" style="background:rgba(239,138,128,.16)">${a.open_cards} ${a.open_cards === 1 ? 'card needs' : 'cards need'} you</p>` : ''}
     <h3>Jobs</h3>${jobs.map((j) => `<div class="job">${esc(j.title)}<small>${j.status === 'waiting' ? 'Waiting on ' + esc(j.waiting_on || 'someone') : 'Open'}${j.due ? ' · due ' + esc(j.due) : ''}</small></div>`).join('') || '<div class="job">No open jobs</div>'}`;
+  $('parc').href = './#room=' + encodeURIComponent(id); $('parc').textContent = `Talk to ${a.name || 'Arc'} in Arc`;
   $('panel').classList.add('show');
 }
 setInterval(() => { if (panelFor && $('panel').classList.contains('show')) showPanel(panelFor); }, 5000);
@@ -2937,7 +2969,24 @@ function testHooks() {
     if (hash.get('sit')) for (const id of hash.get('sit').split(',')) { const p = people[id]; if (p) { p.state = 'working'; p.goal = 'desk'; goTo(p, deskSpot(id), deskFace(id)); p.nextWander = Infinity; } }
   }, 4500);
 }
-function crewReady() { testHooks(); $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700); applyData(); try { camPeople(); } catch (e) { console.warn(e); window.__show && window.__show('CAM ' + e.stack); } }
+// live sync: every change in the Crew's tables arrives within a second (app/live.js). Other tabs on this device,
+// a reconnect or the screen waking pull a full snapshot. The poll is only a safety net: 60 s while live, 5 s while not.
+let liveOn = false, patchT = 0, pollT = 0;
+function poll() { clearTimeout(pollT); pollT = setTimeout(async () => { await refresh(); poll(); }, liveOn ? 60e3 : 5e3); }
+function startLive() {
+  if (!window.OpLive) return;
+  window.OpLive.start({ url: CONFIG.supabaseUrl, key: CONFIG.publishableKey, rpc,
+    onPatch: (m) => { if (!data) return; window.OpLive.apply(data, m); if (m.t === 'op_requests' || m.t === 'op_cards') CC.update(data); clearTimeout(patchT); patchT = setTimeout(applyData, 120); },
+    onResync: () => refresh(),
+    onStatus: (s) => { const was = liveOn; liveOn = s === 'live'; document.body.dataset.live = s; if (was !== liveOn) poll(); } });
+}
+function linkIn() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const f = h.get('follow'); if (f && CREW[f]) setTimeout(() => { DOCK?.goAgent(f); showPanel(f); }, 600);
+  const c = h.get('card'); if (c) CC.showCard(c);
+}
+addEventListener('hashchange', linkIn);
+function crewReady() { linkIn(); testHooks(); $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700); applyData(); try { camPeople(); } catch (e) { console.warn(e); window.__show && window.__show('CAM ' + e.stack); } }
 function loadXbot() {
   new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('assets/Xbot.glb', (gltf) => { base = gltf; crewReady(); },
     undefined, () => { $('load').textContent = 'Could not load the Crew. Check the connection.'; });
@@ -3174,7 +3223,8 @@ function camPeople() {
   const ck = hash.get('cam');
   if (ck && VIEWS.some((v) => v[0] === ck) && !HEROES[ck]) { const v = VIEWS.find((x) => x[0] === ck)[2]; camera.position.set(...v.cp); controls.target.set(...v.ct); controls.autoRotate = false; controls.update(); mark(ck); }
   else if (!ck && !SHOT) { let k = null; try { k = localStorage.getItem('bunker.view'); } catch {} if (k && VIEWS.some((v) => v[0] === k)) setTimeout(() => goView(k), 900); }
-  if (window.__B) window.__B.dock = { goView, goAgent, views: VIEWS.map((v) => v[0]) };
+  DOCK = { goView, goAgent, views: VIEWS.map((v) => v[0]) };
+  if (window.__B) window.__B.dock = DOCK;
 }
 
 loop();
@@ -3182,9 +3232,35 @@ loop();
 if (hash.has('demo')) {
   const N = { chief: 'Arc', money: 'Mint', nakh: 'Dean', growth: 'Reach', kay: 'Stark', ssk: 'Sage', properties: 'Ridge', home: 'Alfred', coach: 'Caddie', systems: 'Volt', guardian: 'Ward', mail: 'Hermes' };
   const T = { chief: 'Planning your week', mail: 'Hourly mail sweep', money: 'Matching receipts', nakh: 'Replying to a January lead', systems: 'Checking the backups', guardian: 'Sweep: nothing dropped' };
-  const fake = () => ({ state: { heartbeat: new Date().toISOString() }, crew: Object.entries(N).map(([id, name], i) => ({ id, name, ord: i, state: T[id] && Math.random() < .8 ? 'working' : 'idle', doing: T[id], open_cards: id === 'money' ? 2 : 0 })), events: [{ id: 'e1', at: new Date().toISOString(), agent: 'money', type: 'finished', text: 'Filed 3 receipts' }], jobs: [{ id: 'j1', agent: 'money', title: 'TD mortgage switch offer: decision before it ends', status: 'waiting', waiting_on: 'Hussain', due: '2026-12-29' }, { id: 'j2', agent: 'systems', title: 'Wipe the M1 Pro into the Teaching Laptop', status: 'open' }] });
+  // demo only: made up cards, jobs and events so the command center has something to show
+  const D0 = new Date(), dd = (n) => { const d = new Date(D0); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const at = (m) => new Date(Date.now() - m * 60e3).toISOString();
+  const CARDS = [
+    { id: 'c1', agent: 'money', kind: 'propose_folder_fix', vault: 'NAKH', title: 'File 3 Staples receipts under December supplies', why: 'Matched to the card statement, amounts agree.', created_at: at(12), status: 'awaiting' },
+    { id: 'c2', agent: 'nakh', kind: 'draft_email', vault: 'NAKH', title: 'Reply to a January intake lead', why: 'Asked about start dates and the registration fee.', created_at: at(40), status: 'awaiting' },
+    { id: 'c3', agent: 'kay', kind: 'project_gate', vault: 'KAY', title: 'Start the KAY files move?', why: 'Copy tool is ready; nothing gets removed.', created_at: at(95), status: 'awaiting' },
+    { id: 'c4', agent: 'home', kind: 'add_reminder', vault: 'Family', title: 'Remind you Friday: car registrations', why: 'They expired end of November.', created_at: at(180), status: 'awaiting' },
+  ];
+  const JOBS = [
+    { id: 'j1', agent: 'money', title: 'Mortgage switch offer: decision before it ends', status: 'waiting', waiting_on: 'Hussain', due: dd(-1) },
+    { id: 'j2', agent: 'systems', title: 'Wipe the old laptop into the teaching laptop', status: 'open', due: dd(0) },
+    { id: 'j3', agent: 'nakh', title: 'January cohort welcome emails', status: 'open', due: dd(0), progress: '6 of 14 drafted' },
+    { id: 'j4', agent: 'properties', title: 'Confirm the condo policy is written as a rental', status: 'waiting', waiting_on: 'TD Insurance', due: dd(-3) },
+    { id: 'j5', agent: 'growth', title: 'Plan February open house posts', status: 'open', due: dd(2) },
+    { id: 'j6', agent: 'kay', title: 'KAY OneDrive folder plan', status: 'open', due: dd(4) },
+    { id: 'j7', agent: 'mail', title: 'Hourly mail sweep', status: 'done', done_at: at(20) },
+  ];
+  const EVENTS = [
+    { id: 'e1', at: at(2), agent: 'money', type: 'finished', text: 'Filed 3 receipts' },
+    { id: 'e2', at: at(9), agent: 'mail', type: 'finished', text: 'Sorted 14 emails, 2 need you' },
+    { id: 'e3', at: at(26), agent: 'nakh', type: 'handoff', text: 'to Mint: a tuition question' },
+    { id: 'e4', at: at(44), agent: 'guardian', type: 'finished', text: 'Sweep: nothing dropped' },
+    { id: 'e5', at: at(70), agent: 'systems', type: 'finished', text: 'Backups checked, all green' },
+  ];
+  const fake = () => ({ state: { heartbeat: new Date().toISOString(), label: 'Shadow' }, cards: CARDS, jobs: JOBS, events: EVENTS, requests: [],
+    crew: Object.entries(N).map(([id, name], i) => ({ id, name, ord: i, state: T[id] && Math.random() < .8 ? 'working' : 'idle', doing: T[id], open_cards: CARDS.filter((c) => c.agent === id).length, done_today: (i * 7) % 4 })) });
   data = fake(); setInterval(() => { data = fake(); applyData(); }, 20000);
-} else if (TOKEN) { refresh(); setInterval(refresh, 5000); }
+} else if (TOKEN) { refresh(); poll(); startLive(); }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if ('wakeLock' in navigator) { const lock = () => navigator.wakeLock.request('screen').catch(() => {}); lock(); document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && lock()); }
 </script>

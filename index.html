@@ -238,6 +238,9 @@
   .room header { padding: calc(env(safe-area-inset-top) + 16px) 20px 12px; display: flex; align-items: center; gap: 12px; border-bottom: .5px solid var(--line); }
   .room header .glyph { --s: 34px; }
   .room header h2 { margin: 0; font: 600 24px/1 -apple-system, "SF Pro Display", system-ui; letter-spacing: -.02em; flex: 1; }
+  .room header .bk { flex: none; height: 40px; padding: 0 14px; display: flex; align-items: center; border-radius: 99px; border: .6px solid var(--hair); color: var(--gold); font: 500 13px/1 -apple-system, system-ui; text-decoration: none; }
+  .menu a.bk { flex: 1; height: 38px; display: flex; align-items: center; justify-content: center; border-radius: 99px; background: rgba(255,255,255,.04); border: .6px solid var(--hair); font: 500 13px/1 inherit; color: var(--gold); text-decoration: none; }
+  .card.flash { box-shadow: 0 0 0 2px var(--gold), 0 0 28px rgba(212,197,160,.35); transition: box-shadow .4s; }
   .room header button { flex: none; width: 40px; height: 40px; padding: 0; border-radius: 50%; border: .6px solid var(--hair); color: var(--dim); font-size: 16px; }
   .room .lane { margin: 0 20px; padding: 10px 0 0; }
   .room .body { flex: 1; overflow-y: auto; padding: 4px 20px 18px; -webkit-overflow-scrolling: touch; }
@@ -312,7 +315,7 @@
     </div>
   </div>
   <div id="room" class="room">
-    <header><span id="roomGlyph"></span><h2 id="roomName"></h2><button id="roomClose" aria-label="Close">&#10005;</button></header>
+    <header><span id="roomGlyph"></span><h2 id="roomName"></h2><a id="roomBunker" class="bk" href="bunker.html">See in the Bunker</a><button id="roomClose" aria-label="Close">&#10005;</button></header>
     <p id="roomLane" class="lane mono"></p>
     <div id="roomBody" class="body"></div>
     <div id="roomAsk" class="asker glass">
@@ -327,6 +330,8 @@
   </div>
   <div id="toast" class="toast glass"></div>
 
+<script src="live.js"></script>
+<script src="voice.js"></script>
 <script>
 const MIC_SVG = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 14.5a3.5 3.5 0 0 0 3.5-3.5V5.5a3.5 3.5 0 1 0-7 0V11a3.5 3.5 0 0 0 3.5 3.5Z"/><path d="M18.5 11a.9.9 0 0 0-1.8 0 4.7 4.7 0 0 1-9.4 0 .9.9 0 0 0-1.8 0 6.5 6.5 0 0 0 5.6 6.43V20H9a.9.9 0 0 0 0 1.8h6a.9.9 0 0 0 0-1.8h-2.1v-2.57A6.5 6.5 0 0 0 18.5 11Z"/></svg>';
 const KBD_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2.75" y="6" width="18.5" height="12" rx="2.5"/><path d="M6.5 9.5h.01M10 9.5h.01M13.5 9.5h.01M17 9.5h.01M6.5 12.5h.01M17 12.5h.01M10 12.5h4M8 15h8"/></svg>';
@@ -433,7 +438,7 @@ function cardHtml(c, data) {
   const q = c.kind === 'question';
   return `<div class="cardwrap" id="w-${esc(c.id)}"><div class="reveal"></div><article class="card glass" id="c-${esc(c.id)}" data-id="${esc(c.id)}" data-kind="${esc(c.kind)}">
     <div class="meta">${glyph(aid, 26)}<span class="mono">${meta}</span>${q ? '' : '<button class="more-btn" aria-label="More">&middot;&middot;&middot;</button>'}</div>
-    ${q ? '' : `<div class="menu"><button data-id="${esc(c.id)}" data-a="later">Later</button>${c.kind === 'payment' ? '' : `<button data-id="${esc(c.id)}" data-a="decide">You decide</button>`}</div>`}
+    ${q ? '' : `<div class="menu"><button data-id="${esc(c.id)}" data-a="later">Later</button>${c.kind === 'payment' ? '' : `<button data-id="${esc(c.id)}" data-a="decide">You decide</button>`}<a class="bk" href="bunker.html#card=${encodeURIComponent(c.id)}">In the Bunker</a></div>`}
     <p class="title">${esc(c.title)}</p>
     ${c.why ? `<p class="why">${esc(c.why)}</p>` : ''}
     ${bodyHtml(c)}
@@ -570,7 +575,7 @@ function renderRoom(data, evRow) {
     ${chatHtml || `<p class="lane" style="margin:0">Ask ${esc(a.name)} anything in its lane, or teach it something it should always do.</p>`}`;
   if (atBottom || renderRoom.justOpened) { body.scrollTop = body.scrollHeight; renderRoom.justOpened = false; }
 }
-function openRoom(id) { openAgent = id; renderRoom.justOpened = true; $('room').classList.add('show'); if (state) render(state); }
+function openRoom(id) { openAgent = id; $('roomBunker').href = 'bunker.html#follow=' + encodeURIComponent(id); renderRoom.justOpened = true; $('room').classList.add('show'); if (state) render(state); }
 function closeRoom() { openAgent = null; $('room').classList.remove('show'); $('roomText').blur(); if (typeof roomVoice !== 'undefined') (roomVoice.pause || roomVoice.reset)(); }
 document.addEventListener('click', (e) => { const t = e.target.closest('.agent'); if (t) openRoom(t.dataset.agent); });
 $('roomClose').addEventListener('click', closeRoom);
@@ -601,15 +606,16 @@ function voiceBlocked(fallback) {
 var DRAFTS = (() => { try { return JSON.parse(localStorage.getItem('arc.drafts.v1') || '{}'); } catch { return {}; } })();
 function saveDraft(k, t) { if (!k) return; if (t) DRAFTS[k] = t; else delete DRAFTS[k]; try { localStorage.setItem('arc.drafts.v1', JSON.stringify(DRAFTS)); } catch {} }
 const joinWords = (...p) => p.map((x) => (x || '').trim()).filter(Boolean).join(' ');
-// Voice that lets him pause to think: the browser ends recognition after a silence, so we quietly start a
-// new one and append. Only his tap (or Send) stops; a full minute of silence is the only automatic stop.
+// Voice that lets him pause to think: the engine is shared with the Bunker (voice.js). This wires it to a panel
+// (the words, "Listening", Send and Clear) and keeps what he said as a draft until it is sent.
 function voiceFor(root, onSend, fallback) {
   if (root._voice) return root._voice;
   const panel = root.querySelector('.voice'), vt = panel.querySelector('.vt'), vl = panel.querySelector('.vl');
   const key = root.id || (root.dataset.id ? 'card-' + root.dataset.id : '');
-  let rec = null, base = '', session = '', text = DRAFTS[key] || '', idle = null, hint = null, sendOnEnd = false, failed = '', userStop = false, quietNow = false, fastFails = 0;
+  let failed = '', quietNow = false;
   const listening = () => root.classList.contains('listening');
   const show = () => {
+    const text = eng.text;
     panel.classList.add('show');
     panel.classList.toggle('has', !!text.trim());
     if (document.activeElement !== vt) vt.textContent = text.trim() || (listening() ? "Go ahead, I'm listening…" : (failed ? "Didn't catch that. Try again, or tap the keyboard." : "Didn't hear anything. Try again."));
@@ -617,54 +623,38 @@ function voiceFor(root, onSend, fallback) {
     vt.contentEditable = listening() || !text.trim() ? 'false' : 'true';
     vl.textContent = listening() ? (quietNow ? 'Still listening · take your time' : 'Listening') : text.trim() ? 'Your message · tap to edit' : 'Voice';
   };
-  vt.addEventListener('input', () => { text = vt.innerText; saveDraft(key, text.trim()); panel.classList.toggle('has', !!text.trim()); });
-  const heard = () => { quietNow = false; clearTimeout(idle); clearTimeout(hint);
-    hint = setTimeout(() => { quietNow = true; show(); }, 5000); idle = setTimeout(() => stop(), 60000); };
-  const stop = () => { userStop = true; clearTimeout(idle); clearTimeout(hint); quietNow = false; if (rec) { try { rec.stop(); } catch {} } };
-  const finish = () => { root.classList.remove('listening'); panel.classList.add('done'); rec = null; clearTimeout(idle); clearTimeout(hint); quietNow = false;
-    saveDraft(key, text.trim());
-    if (BLOCKED.includes(failed) && !text.trim()) { panel.classList.remove('show', 'done', 'has'); voiceBlocked(fallback); return; }
-    show();
-    if (sendOnEnd) { sendOnEnd = false; const t = text.trim(); if (t) { v.reset(); onSend(t); } } };
-  const segment = () => {
-    const r = new SR(); rec = r; r.lang = 'en-CA'; r.interimResults = true; r.continuous = true;
-    base = text; session = ''; const began = Date.now();
-    r.onresult = (e) => { if (rec !== r) return; session = Array.from(e.results).map((x) => x[0].transcript).join(' '); text = joinWords(base, session); fastFails = 0; saveDraft(key, text); show(); heard(); };
-    r.onerror = (e) => { if (rec === r) failed = e.error || 'error'; };
-    r.onend = () => {
-      if (rec !== r) return;
-      // He only paused: keep listening and append, unless he tapped stop or the mic is blocked.
-      if (!userStop && !BLOCKED.includes(failed)) {
-        fastFails = Date.now() - began < 800 ? fastFails + 1 : 0;
-        if (fastFails < 4) { failed = ''; try { segment(); return; } catch {} }
+  const eng = OpVoice.createVoice({
+    text: DRAFTS[key] || '',
+    onText: (t) => { saveDraft(key, t.trim()); if (panel.classList.contains('show') || t) show(); },
+    onState: (st, info) => {
+      if (st === 'idle') {
+        root.classList.remove('listening'); quietNow = false; failed = info.failed || ''; if (activeVoice === v) activeVoice = null;
+        if (info.blocked) return;                       // onBlocked offers the keyboard
+        if (resetting) return;
+        panel.classList.add('done'); saveDraft(key, eng.text.trim()); show();
+      } else {
+        if (!listening()) { root.classList.add('listening'); panel.classList.remove('done'); activeVoice = v; }
+        quietNow = st === 'quiet'; show();
       }
-      finish();
-    };
-    r.start();
-  };
-  const start = () => {
-    if (!SR) { voiceBlocked(fallback); return; }
-    if (rec) return;                                   // already starting or listening: ignore a double tap
-    claimVoice(v);
-    failed = ''; userStop = false; fastFails = 0; panel.classList.remove('done');
-    try { segment(); } catch { rec = null; voiceBlocked(fallback); return; }
-    root.classList.add('listening'); show(); heard();
-    if (navigator.vibrate) navigator.vibrate(8);
-  };
+    },
+    onBlocked: () => { root.classList.remove('listening'); panel.classList.remove('show', 'done', 'has'); voiceBlocked(fallback); },
+  });
+  let resetting = false;
+  vt.addEventListener('input', () => { eng.text = vt.innerText; saveDraft(key, eng.text.trim()); panel.classList.toggle('has', !!eng.text.trim()); });
   const v = {
-    toggle() { rec ? stop() : start(); },
-    holdStart() { if (!rec) start(); },
-    holdEnd() { stop(); },                              // keep the words for review; Send sends
-    pause() { if (rec) stop(); },                      // another mic took over: keep the words
-    take() { const t = text.trim(); v.reset(); return t; },   // hand the words to the keyboard box
-    reset() { const r = rec; rec = null; clearTimeout(idle); clearTimeout(hint); if (r) { try { r.abort(); } catch {} } sendOnEnd = false; text = ''; saveDraft(key, ''); root.classList.remove('listening'); panel.classList.remove('show', 'done', 'has'); if (activeVoice === v) activeVoice = null; },
+    toggle() { if (!eng.listening) claimVoice(v); eng.toggle(); },
+    holdStart() { if (!eng.listening) { claimVoice(v); eng.start(); } },
+    holdEnd() { eng.stop(); },                          // keep the words for review; Send sends
+    pause() { eng.pause(); },                           // another mic took over: keep the words
+    take() { const t = eng.text.trim(); v.reset(); return t; },   // hand the words to the keyboard box
+    reset() { resetting = true; eng.reset(); resetting = false; saveDraft(key, ''); root.classList.remove('listening'); panel.classList.remove('show', 'done', 'has'); if (activeVoice === v) activeVoice = null; },
   };
   const redo = panel.querySelector('.redo');
   redo.textContent = 'Clear';
   redo.addEventListener('click', () => v.reset());
-  panel.querySelector('.send').addEventListener('click', () => { const t = (document.activeElement === vt ? vt.innerText : text).trim(); if (!t) return; v.reset(); onSend(t); });
+  panel.querySelector('.send').addEventListener('click', () => { const t = (document.activeElement === vt ? vt.innerText : eng.text).trim(); if (!t) return; v.reset(); onSend(t); });
   root._voice = v;
-  if (text.trim()) { panel.classList.add('done'); show(); }
+  if (eng.text.trim()) { panel.classList.add('done'); show(); }
   return v;
 }
 
@@ -672,6 +662,7 @@ async function answerCard(id, a, note, body) {
   const card = $('c-' + id); if (card) card.classList.add('leaving');
   try {
     if (!DEMO) await rpc('op_app_answer', { p_id: id, p_answer: a, p_note: note || null, p_body: body || null });
+    OpLive.changed();
     if (navigator.vibrate) navigator.vibrate(10);
     toast({ yes: 'On it', no: 'Dropped', later: 'Back in 3 hours', decide: 'Your call, handled', reply: 'Got it, on it' }[a]);
     if (DEMO) { state.cards = state.cards.filter((c) => c.id !== id); setTimeout(() => render(state), 320); } else setTimeout(refresh, 300);
@@ -732,13 +723,13 @@ function wireAsker(rootId, formId, textId, send) {
 }
 const dockVoice = wireAsker('dockAsk', 'askForm', 'askText', async (text, undo) => {
   if (DEMO) { toast('Sent'); return; }
-  try { await rpc('op_app_ask', { p_text: text }); toast('Sent'); refresh(); setTimeout(refresh, 5000); }
+  try { await rpc('op_app_ask', { p_text: text }); OpLive.changed(); toast('Sent'); refresh(); setTimeout(refresh, 5000); }
   catch { if (undo) undo(); toast('Did not send. Try again.'); }
 });
 const roomVoice = wireAsker('roomAsk', 'roomForm', 'roomText', async (text, undo) => {
   if (!openAgent) return;
   if (DEMO) { toast('Sent'); return; }
-  try { await rpc('op_app_ask', { p_text: text, p_agent: openAgent }); renderRoom.justOpened = true; refresh(); setTimeout(refresh, 5000); }
+  try { await rpc('op_app_ask', { p_text: text, p_agent: openAgent }); OpLive.changed(); renderRoom.justOpened = true; refresh(); setTimeout(refresh, 5000); }
   catch { if (undo) undo(); toast('Did not send. Try again.'); }
 });
 
@@ -817,7 +808,7 @@ function holdStart() {
     if (!t) return;
     if (navigator.vibrate) navigator.vibrate(10);
     if (DEMO) { toast('Sent'); return; }
-    try { await rpc('op_app_ask', { p_text: t }); toast('Sent'); refresh(); setTimeout(refresh, 5000); } catch { toast('Did not send. Try again.'); }
+    try { await rpc('op_app_ask', { p_text: t }); OpLive.changed(); toast('Sent'); refresh(); setTimeout(refresh, 5000); } catch { toast('Did not send. Try again.'); }
   };
   try { holdRec.start(); } catch { holdState.on = false; reactorEl.classList.remove('listening'); }
 }
@@ -891,12 +882,12 @@ const stopBtn = $('stop');
 stopBtn.addEventListener('pointerdown', () => {
   if (state?.state?.killed === 'true') return;
   stopBtn.classList.add('holding');
-  holdTimer = setTimeout(async () => { stopBtn.classList.remove('holding'); await rpc('op_app_kill', { p_on: true }); toast('Stopping everything'); setTimeout(refresh, 1500); }, 1200);
+  holdTimer = setTimeout(async () => { stopBtn.classList.remove('holding'); await rpc('op_app_kill', { p_on: true }); OpLive.changed(); toast('Stopping everything'); setTimeout(refresh, 1500); }, 1200);
 });
 ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => stopBtn.addEventListener(ev, () => { clearTimeout(holdTimer); stopBtn.classList.remove('holding'); }));
 stopBtn.addEventListener('click', async () => {
   if (state?.state?.killed !== 'true') return;
-  await rpc('op_app_kill', { p_on: false }); toast('Resuming'); setTimeout(refresh, 1500);
+  await rpc('op_app_kill', { p_on: false }); OpLive.changed(); toast('Resuming'); setTimeout(refresh, 1500);
 });
 
 // Push alerts. On iPhone this works once the app is on the home screen.
@@ -927,9 +918,35 @@ $('pairBtn').addEventListener('click', () => {
 if (DEMO) { $('main').hidden = false; $('dock').hidden = false; state = demoData(); render(state); }
 else if (!TOKEN) { $('gate').style.display = 'block'; }
 else {
-  $('main').hidden = false; $('dock').hidden = false; refresh();
-  setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 15000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+  $('main').hidden = false; $('dock').hidden = false;
+  refresh().then(followLink);
+  // Live: every change arrives with its content and is drawn at once. A full refresh only on reconnect,
+  // when the screen comes back, and once a minute as a safety net.
+  let drawQueued = false;
+  const draw = () => { if (drawQueued) return; drawQueued = true; requestAnimationFrame(() => { drawQueued = false; if (state) render(state); }); };
+  OpLive.start({
+    url: CONFIG.supabaseUrl, key: CONFIG.publishableKey, rpc,
+    onPatch: (m) => { if (!state) return; OpLive.apply(state, m); draw(); },
+    onResync: () => refresh(),
+    onStatus: (st) => { document.body.dataset.live = st; },
+  });
+  setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 60000);
+  addEventListener('hashchange', followLink);
+}
+
+// Links in from the Bunker or an alert: #room=<agent> opens that agent's room, #card=<id> brings up that card.
+function followLink() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const room = h.get('room'), card = h.get('card');
+  if (!room && !card) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (room) { openRoom(room); return; }
+  closeRoom();
+  const el = $('c-' + card);
+  if (!el) { toast('That one is already handled'); return; }
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 2400);
+  const m = el.querySelector('.menu'); if (m) m.classList.add('show');
 }
 </script>
 </body>
