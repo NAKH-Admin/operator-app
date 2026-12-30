@@ -103,7 +103,7 @@ export function createCC({ rpc, demo, colors, names, onAgent, dock, changed = ()
   const st = document.createElement('style'); st.textContent = CC_CSS; document.head.appendChild(st);
   const $ = (id) => document.getElementById(id);
   const col = (id) => colors[id] || '#d8b46a';
-  const who = (id) => (id === 'chief' ? 'Arc' : names[id] || id || 'Arc');
+  const who = (id) => names[id || 'chief'] || id || 'Six';
 
   // ---------- top bar: clock, mode, stop state, TV and HUD toggles ----------
   const top = $('top');
@@ -133,7 +133,7 @@ export function createCC({ rpc, demo, colors, names, onAgent, dock, changed = ()
   // ---------- command bar (top row of the dock) with suggestions and voice ----------
   const ask = document.createElement('div'); ask.className = 'row'; ask.id = 'cc-ask';
   ask.innerHTML = `<button class="mic" title="Talk (hold V)" aria-label="Talk">&#127908;</button><input id="cc-q" placeholder="Ask the Crew anything, or press / to type" autocomplete="off">
-    <select id="cc-to" title="Who to ask"><option value="">Arc (whole Crew)</option></select><button class="send">Ask</button>`;
+    <select id="cc-to" title="Who to ask"><option value="">Six (whole Crew)</option></select><button class="send">Ask</button>`;
   const sugg = document.createElement('div'); sugg.className = 'row'; sugg.id = 'cc-sugg';
   sugg.innerHTML = '<span class="hint">Try</span>' + SUGG.map((s) => `<button>${esc(s)}</button>`).join('');
   const dockEl = $('dock'); dockEl.insertBefore(sugg, dockEl.firstChild); dockEl.insertBefore(ask, dockEl.firstChild);
@@ -159,7 +159,7 @@ export function createCC({ rpc, demo, colors, names, onAgent, dock, changed = ()
     // the newest request with this text, made after we sent it
     const r = (data?.requests || []).find((x) => x.text === pending.text && new Date(x.created_at) > pending.at - 120e3);
     const ans = pending.demoReply || r?.reply;
-    reply.querySelector('.q').textContent = `You asked ${pending.agent ? who(pending.agent) : 'Arc'}: ${pending.text}`;
+    reply.querySelector('.q').textContent = `You asked ${pending.agent ? who(pending.agent) : 'the Crew'}: ${pending.text}`;
     const a = reply.querySelector('.a');
     if (ans) { a.className = 'a'; a.textContent = ans; clearTimeout(replyHide); replyHide = setTimeout(() => { reply.classList.remove('show'); pending = null; }, 45000); }
     else { a.className = 'a wait'; a.textContent = r?.status === 'working' || r?.status === 'taken' ? 'Working on it' : 'Sent. Waiting for an answer'; }

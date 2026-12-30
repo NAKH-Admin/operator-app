@@ -329,7 +329,10 @@ const CREW = {
   money: { color: '#7fd1a3' }, nakh: { color: '#8fb4ff' }, growth: { color: '#ff9bd2' }, kay: { color: '#c9a4ff' }, ssk: { color: '#a6e3a1' },
   properties: { color: '#e0b084' }, home: { color: '#f2c66d' }, coach: { color: '#9be7ff' }, systems: { color: '#ffd166' }, guardian: { color: '#ef8a80' }, mail: { color: '#7FB3FF' },
 };
-const NAMES = { mail: 'Hermes', money: 'Mint', nakh: 'Dean', growth: 'Reach', kay: 'Stark', ssk: 'Sage', properties: 'Ridge', home: 'Alfred', coach: 'Caddie', systems: 'Volt', guardian: 'Ward' };
+// the Crew's callsigns (Hussain, Dec 30 2026). The Bunker shows these even before the Crew's own records are renamed;
+// OLD_NAMES lets hand-off notes written with the old names still find the right desk.
+const NAMES = { chief: 'Six', mail: 'Echo', money: 'Mira', nakh: 'Doc', growth: 'Valk', kay: 'Ace', ssk: 'Ela', properties: 'Castle', home: 'Rook', coach: 'Buck', systems: 'Doki', guardian: 'Warden' };
+const OLD_NAMES = { arc: 'chief', hermes: 'mail', mint: 'money', dean: 'nakh', reach: 'growth', stark: 'kay', sage: 'ssk', ridge: 'properties', alfred: 'home', caddie: 'coach', volt: 'systems', ward: 'guardian' };
 const OFFICES = [];
 const backRow = ['money', 'nakh', 'kay', 'growth', 'properties', 'ssk'];
 const frontRow = ['mail', 'systems', 'home', 'coach', 'guardian'];
@@ -471,7 +474,7 @@ function agentScreen(ws, a, on) {
   const g = u.cv.getContext('2d'), W2 = 1024, H2 = 512;
   g.fillStyle = '#06080c'; g.fillRect(0, 0, W2, H2);
   g.fillStyle = col; g.globalAlpha = 0.14; g.fillRect(0, 0, W2, 96); g.globalAlpha = 1; g.fillRect(0, 92, W2, 4);
-  g.font = '600 54px -apple-system, Helvetica'; g.textBaseline = 'middle'; g.fillStyle = '#f4f1ea'; g.fillText(a.name || NAMES[a.id] || 'Arc', 40, 50);
+  g.font = '600 54px -apple-system, Helvetica'; g.textBaseline = 'middle'; g.fillStyle = '#f4f1ea'; g.fillText(NAMES[a.id] || a.name || 'Six', 40, 50);
   g.font = '600 30px -apple-system, Helvetica'; g.textAlign = 'right'; g.fillStyle = on ? '#7fd1a3' : '#8d8b86'; g.fillText(on ? '● WORKING' : 'ON BREAK', W2 - 40, 50); g.textAlign = 'left';
   // what they're on (two lines), or the last thing they finished
   const line = on ? (a.doing || 'Working') : last ? 'Last: ' + last.text : 'Nothing running';
@@ -757,7 +760,7 @@ function goTo(p, xz, faceAt = null) {
 // CREW.mail (desk, chair, and optionally wall: [x, z, rotation] for his sorting wall), he gets a standalone sorting table here.
 if (!CREW.mail) {
   CREW.mail = { color: '#7FB3FF', desk: [13.6, -6.15], face: Math.PI / 2, chair: [13.25, -6.15] };
-  NAMES.mail = 'Hermes';
+  NAMES.mail = 'Echo';
   const g = new THREE.Group(); g.position.set(14.2, 0, -6.15); scene.add(g);
   box(0.75, 0.04, 1.5, M('#20252d', 0.35, 0.5), 0, 0.76, 0, g); box(0.7, 0.72, 0.05, M('#15181d', 0.4, 0.6), 0, 0.37, 0.7, g); box(0.7, 0.72, 0.05, M('#15181d', 0.4, 0.6), 0, 0.37, -0.7, g);
   strip(0.05, 1.45, '#7FB3FF', 14.2 - 0.36, -6.15, 0.75);
@@ -2637,7 +2640,7 @@ async function rpc(fn, args) {
   const t = await res.text(); return t ? JSON.parse(t) : null;
 }
 // the command center: stats, Needs you, Today, the command bar, TV mode (app/cc.js)
-const CC = createCC({ rpc, changed: () => window.OpLive?.changed(), demo: hash.has('demo'), colors: Object.fromEntries(Object.entries(CREW).map(([k, v]) => [k, v.color])), names: { ...NAMES, chief: 'Arc' },
+const CC = createCC({ rpc, changed: () => window.OpLive?.changed(), demo: hash.has('demo'), colors: Object.fromEntries(Object.entries(CREW).map(([k, v]) => [k, v.color])), names: { ...NAMES },
   onAgent: (id) => { DOCK?.goAgent(id); showPanel(id); }, dock: () => DOCK });
 async function refresh() {
   try {
@@ -2658,6 +2661,7 @@ function applyData() {
   if (data) CC.update(data);   // the panels don't wait for the 3D crew to load
   if (!data || !base) return;
   const crew = data.crew || [];
+  for (const a of crew) if (NAMES[a.id]) a.name = NAMES[a.id];
   const st = data.state || {};
   const alive = st.heartbeat && Date.now() - new Date(st.heartbeat) < 5 * 60e3;
   $('dot').className = 'dot ' + (alive ? 'on' : '');
@@ -2679,7 +2683,7 @@ function applyData() {
     if (p.state !== 'working' && was === 'working') { p.lingerUntil = performance.now() + 25000 + Math.random() * 25000; p.workSince = 0; }
   }
   // a hand off: the sender walks over to the other desk, then heads back
-  const byName = Object.fromEntries(crew.map((a) => [a.name.toLowerCase(), a.id]));
+  const byName = { ...OLD_NAMES, ...Object.fromEntries(crew.map((a) => [a.name.toLowerCase(), a.id])) };
   for (const e of (data.events || []).filter((e) => e.type === 'handoff' && Date.now() - new Date(e.at) < 120e3)) {
     if (seenHandoffs.has(e.id)) continue; seenHandoffs.add(e.id);
     const m = /^to (\w+)/i.exec(e.text); const to = m && byName[m[1].toLowerCase()]; const p = people[e.agent];
@@ -2944,7 +2948,7 @@ $('pclose').onclick = () => $('panel').classList.remove('show');
 let panelFor = null;
 function showPanel(id) {
   panelFor = id;
-  const a = (data?.crew || []).find((x) => x.id === id) || { id, name: NAMES[id] || 'Arc', lane: '' };
+  const a = (data?.crew || []).find((x) => x.id === id) || { id, name: NAMES[id] || 'Six', lane: '' };
   const jobs = (data?.jobs || []).filter((j) => j.agent === id && (j.status === 'open' || j.status === 'waiting'));
   const last = (data?.events || []).find((e) => e.agent === id && (e.type === 'finished' || e.type === 'handoff'));
   const col = CREW[id]?.color || '#d8b46a';
@@ -2952,7 +2956,7 @@ function showPanel(id) {
     <p class="now">${a.state === 'working' ? '<b>Working:</b> ' + esc(a.doing || '') : 'On break' + (last ? ' · last: ' + esc(last.text) : '')}</p>
     ${a.open_cards ? `<p class="now" style="background:rgba(239,138,128,.16)">${a.open_cards} ${a.open_cards === 1 ? 'card needs' : 'cards need'} you</p>` : ''}
     <h3>Jobs</h3>${jobs.map((j) => `<div class="job">${esc(j.title)}<small>${j.status === 'waiting' ? 'Waiting on ' + esc(j.waiting_on || 'someone') : 'Open'}${j.due ? ' · due ' + esc(j.due) : ''}</small></div>`).join('') || '<div class="job">No open jobs</div>'}`;
-  $('parc').href = './#room=' + encodeURIComponent(id); $('parc').textContent = `Talk to ${a.name || 'Arc'} in Arc`;
+  $('parc').href = './#room=' + encodeURIComponent(id); $('parc').textContent = `Talk to ${NAMES[id] || a.name} in Arc`;
   $('panel').classList.add('show');
 }
 setInterval(() => { if (panelFor && $('panel').classList.contains('show')) showPanel(panelFor); }, 5000);
@@ -3162,7 +3166,7 @@ function camPeople() {
     const order = ['chief', 'mail', 'money', 'nakh', 'growth', 'kay', 'ssk', 'properties', 'home', 'coach', 'systems', 'guardian'];
     for (const id of order.filter((k) => people[k]).concat(Object.keys(people).filter((k) => !order.includes(k)))) {
       const b = document.createElement('button'); b.dataset.k = 'a:' + id;
-      b.innerHTML = `<i style="background:${CREW[id]?.color || '#d8b46a'}"></i>${esc(id === 'chief' ? 'Arc' : NAMES[id] || id)}`; b.onclick = () => goAgent(id); aEl.appendChild(b);
+      b.innerHTML = `<i style="background:${CREW[id]?.color || '#d8b46a'}"></i>${esc(NAMES[id] || id)}`; b.onclick = () => goAgent(id); aEl.appendChild(b);
     }
   }
   let seenN = 0; setInterval(() => { const n = Object.keys(people).length; if (n !== seenN) { seenN = n; agentButtons(); } }, 1000);
@@ -3230,7 +3234,7 @@ function camPeople() {
 loop();
 // #demo: fake Crew data, for showing it off or testing without a key.
 if (hash.has('demo')) {
-  const N = { chief: 'Arc', money: 'Mint', nakh: 'Dean', growth: 'Reach', kay: 'Stark', ssk: 'Sage', properties: 'Ridge', home: 'Alfred', coach: 'Caddie', systems: 'Volt', guardian: 'Ward', mail: 'Hermes' };
+  const N = { ...NAMES };
   const T = { chief: 'Planning your week', mail: 'Hourly mail sweep', money: 'Matching receipts', nakh: 'Replying to a January lead', systems: 'Checking the backups', guardian: 'Sweep: nothing dropped' };
   // demo only: made up cards, jobs and events so the command center has something to show
   const D0 = new Date(), dd = (n) => { const d = new Date(D0); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -3253,7 +3257,7 @@ if (hash.has('demo')) {
   const EVENTS = [
     { id: 'e1', at: at(2), agent: 'money', type: 'finished', text: 'Filed 3 receipts' },
     { id: 'e2', at: at(9), agent: 'mail', type: 'finished', text: 'Sorted 14 emails, 2 need you' },
-    { id: 'e3', at: at(26), agent: 'nakh', type: 'handoff', text: 'to Mint: a tuition question' },
+    { id: 'e3', at: at(26), agent: 'nakh', type: 'handoff', text: 'to Mira: a tuition question' },
     { id: 'e4', at: at(44), agent: 'guardian', type: 'finished', text: 'Sweep: nothing dropped' },
     { id: 'e5', at: at(70), agent: 'systems', type: 'finished', text: 'Backups checked, all green' },
   ];

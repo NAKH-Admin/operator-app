@@ -397,7 +397,7 @@ export function buildHQ(C) {
       // the sign
       const sign = canvas(1024, 160, (g, w, h) => { g.fillStyle = '#16120e'; g.fillRect(0, 0, w, h); g.strokeStyle = '#b8925a'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16); g.font = '600 92px "Futura", "Avenir Next", Helvetica'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = '#7FB3FF'; g.shadowBlur = 24; g.fillStyle = '#f3dcae'; g.letterSpacing = '18px'; g.fillText('MAILROOM', w / 2 + 9, h / 2 + 4); });
       picture(sign, 2.6, 0.4, cx, 2.85, z0 - 0.09, Math.PI, 'screen', brass);
-      roomLabel('Mailroom · Hermes', cx, z0 - 0.6);
+      roomLabel('Mailroom · Echo', cx, z0 - 0.6);
       // a full wall of brass pigeonholes, letters in most of them
       const env = M('#f1e9da', 0.9), env2 = M('#d8c7a6', 0.9), red = M('#9b2c2c', 0.7);
       const gx = x0 + 0.2; box(0.05, 2.6, OD - 0.6, walnut(1, 2), x0 + 0.03, 1.4, cz);
