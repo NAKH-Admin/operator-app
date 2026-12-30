@@ -320,7 +320,7 @@ const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 1.2, 48, 1, tru
 beam.position.set(0, 1.5, -0.3); scene.add(beam);
 const reactorLight = lamp(0, -0.3, T.holo, STYLE === 'prairie' ? 22 : 9, 9, 2.2);
 const sign = reactor; // spun in the loop
-roomLabel('Arc · Command', 0, 3.4);
+roomLabel('Six · Command', 0, 3.4);
 
 // ---------- private offices, one per agent ----------
 // back row: six offices; front row: four. Glass fronts with a door gap, the agent's colour in the light.
@@ -724,7 +724,13 @@ function play(p, name) {
 function sit(p) {
   const ch = CREW[p.id].chair; if (!ch) return;
   p.sitting = true;
-  if (p.human) { p.sitting = false; const a = deskAnchor(p.id); p.anchor = a; play(p, 'sit'); settleTo(p, ch[0], ch[1], SIT_Y, deskFace(p.id), 1.55, 750, () => { p.sitting = true; }); return; }
+  if (p.human) {
+    // the Mixamo crew sit further back in the seat, so they and the chair roll in a little closer to the desk
+    p.sitting = false; const a = deskAnchor(p.id); p.anchor = a; play(p, 'sit');
+    const f = deskFace(p.id), inn = p.mx ? MX_SIT_IN : 0, x = ch[0] + Math.sin(f) * inn, z = ch[1] + Math.cos(f) * inn;
+    settleTo(p, x, z, SIT_Y, f, 1.55, 750, () => { p.sitting = true; const c = CREW[p.id]; if (inn && c.chairObj && c.chairHome) c.chairObj.position.set(c.chairHome.x + Math.sin(f) * inn, 0, c.chairHome.z + Math.cos(f) * inn); });
+    return;
+  }
   p.mixer.stopAllAction(); p.cur = null;
   p.model.position.set(ch[0], 0, ch[1]); p.model.rotation.y = deskFace(p.id);
   p.tag.position.y = 1.6;
@@ -944,7 +950,102 @@ function wardrobeGear(p, o) {
   if (p.id === 'mail') { const at = handAt('hand_l', new THREE.Vector3(0.02, -0.02, 0.05)); if (at) { const env = new THREE.Group(); for (let i = 0; i < 4; i++) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.006, 0.11), M(i % 2 ? '#f1ece0' : '#e8dcc0', 0.8)); e.position.set(0, i * 0.008, i * 0.005); e.rotation.y = (i - 1.5) * 0.06; env.add(e); }
     env.position.copy(at); env.rotation.x = Math.PI / 2; add('hand_l', env, env.position.clone()); } }
 }
+// ---------- the Mixamo crew (Dec 30 2026): each operator is their own rigged character with real motion capture.
+// Bones are renamed to the names the rest of this file already uses (pelvis, spine_02, upperarm_l, hand_r ...), so
+// props, the arm solver and the hobby poses keep working. If any of it fails to load, the old bodies come back. ----------
+const MX_CAST = { chief: 'six', money: 'mira', nakh: 'doc', growth: 'valk', kay: 'ace', ssk: 'ela', properties: 'castle', home: 'rook', coach: 'buck', systems: 'doki', mail: 'echo', guardian: 'warden' };
+const MX_FEMALE = new Set(['money', 'growth', 'ssk', 'systems']);
+const MX_BONES = { Hips: 'pelvis', Spine: 'spine_01', Spine1: 'spine_02', Spine2: 'spine_03', Neck: 'neck_01', Head: 'Head',
+  LeftShoulder: 'clavicle_l', LeftArm: 'upperarm_l', LeftForeArm: 'lowerarm_l', LeftHand: 'hand_l', RightShoulder: 'clavicle_r', RightArm: 'upperarm_r', RightForeArm: 'lowerarm_r', RightHand: 'hand_r',
+  LeftUpLeg: 'thigh_l', LeftLeg: 'calf_l', LeftFoot: 'foot_l', LeftToeBase: 'ball_l', RightUpLeg: 'thigh_r', RightLeg: 'calf_r', RightFoot: 'foot_r', RightToeBase: 'ball_r' };
+const mxName = (n) => MX_BONES[n] || n;
+// which clip each motion uses on the Mixamo crew (the hobby clips fall back to idle until that clip is in the library)
+const MX_ACT = { idle: (id) => (id === 'chief' || id === 'guardian' || id.length % 2 ? 'idle' : 'idle2'), walk: (id) => (MX_FEMALE.has(id) ? 'walk_f' : 'walk'),
+  sit: () => 'type', work: () => 'text', talk: () => 'talk', zen: () => 'sit', phone: () => 'phone', pace: () => 'phone_pace', chat: () => 'sit_talk' };
+const MX_HOBBY = { kay: 'phone_pace', growth: 'text', money: 'throw', coach: 'golf', guardian: 'look', properties: 'kneel', chief: 'idle', mail: 'idle', home: 'walk' };
+// small touches that make an operator read as their character: glasses, Warden's suit
+function mxLooks(id, model) {
+  model.updateMatrixWorld(true);
+  const head = model.getObjectByName('Head'); if (!head) return;
+  const hp = head.getWorldPosition(new THREE.Vector3());
+  // how far in front of a point the body's surface is (measured on the bind pose, straight on)
+  const ray = new THREE.Raycaster(), surf = (y, test) => { const ms = []; model.traverse((m) => { if (m.isSkinnedMesh && test.test(m.name)) ms.push(m); });
+    ray.set(new THREE.Vector3(hp.x, y, hp.z + 1), new THREE.Vector3(0, 0, -1)); const h = ray.intersectObjects(ms, false)[0]; return h ? h.point.z : null; };
+  if (id === 'guardian' || id === 'mail' || id === 'money') {
+    // glasses: two lenses on a thin bridge, at eye height in front of the face
+    const dark = id === 'guardian';
+    const frame = new THREE.MeshStandardMaterial({ color: dark ? '#111' : id === 'money' ? '#2a1d14' : '#1d1f24', roughness: 0.35, metalness: 0.4 });
+    const lens = new THREE.MeshStandardMaterial({ color: dark ? '#050608' : '#cfe3ff', roughness: 0.05, metalness: 0.1, transparent: true, opacity: dark ? 0.92 : 0.07, depthWrite: false });
+    const g = new THREE.Group(), w = id === 'money' ? 0.022 : dark ? 0.025 : 0.023;
+    for (const sx of [-1, 1]) {
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(w, 0.0028, 6, 20), frame); rim.scale.set(1, dark ? 0.72 : 0.78, 1); rim.position.x = sx * 0.031; g.add(rim);
+      const l = new THREE.Mesh(new THREE.CircleGeometry(w, 20), lens); l.scale.copy(rim.scale); l.position.set(sx * 0.031, 0, 0.001); g.add(l);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.004, 0.1), frame); arm.position.set(sx * 0.058, 0.004, -0.05); g.add(arm);
+    }
+    const br = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.004, 0.004), frame); br.position.y = 0.006; g.add(br);
+    const ey = hp.y + (MX_EYES[id] || 0.08), fz = surf(ey, /Body/) ?? hp.z + 0.13;
+    g.position.set(hp.x, ey, fz + 0.016);
+    onBone(model, 'Head', g, g.position.clone());
+  }
+  if (id === 'guardian') {
+    // Warden: the hoodie becomes a charcoal suit jacket, a white shirt and black tie at the neck, matching trousers
+    model.traverse((m) => {
+      if (!m.isMesh) return;
+      if (/Hoody/i.test(m.name)) { m.material = m.material.clone(); m.material.map = null; m.material.color.set('#2b2f36'); m.material.roughness = 0.7; m.material.needsUpdate = true; }
+      if (/Pants/i.test(m.name)) { m.material = m.material.clone(); m.material.map = null; m.material.color.set('#24272d'); m.material.roughness = 0.75; m.material.needsUpdate = true; }
+    });
+    if (!model.getObjectByName('spine_03')) return;
+    // a white shirt front and a black tie, laid on the jacket's surface from the collar down
+    const ny = model.getObjectByName('neck_01').getWorldPosition(new THREE.Vector3()).y;
+    const y1 = ny - 0.015, y2 = ny - 0.26, z1 = (surf(y1, /Hoody/) ?? hp.z + 0.11) + 0.022, z2 = (surf(y2, /Hoody/) ?? hp.z + 0.14) + 0.022;
+    const len = Math.hypot(y1 - y2, z2 - z1), tilt = -Math.atan2(z2 - z1, y1 - y2);
+    const vShape = new THREE.Shape(); vShape.moveTo(-0.085, 0); vShape.lineTo(0.085, 0); vShape.lineTo(0, -len * 0.7); vShape.closePath();
+    const shirt = new THREE.Mesh(new THREE.ShapeGeometry(vShape), new THREE.MeshStandardMaterial({ color: '#f2f2f0', roughness: 0.6, side: THREE.DoubleSide }));
+    shirt.position.set(hp.x, y1, z1); shirt.rotation.x = tilt;
+    const tie = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.027, len * 0.9, 4, 1).scale(1, 1, 0.3).rotateY(Math.PI / 4), new THREE.MeshStandardMaterial({ color: '#0d0e10', roughness: 0.45 }));
+    tie.geometry.translate(0, -len * 0.9 / 2, 0); tie.position.set(hp.x, y1 - 0.02, z1 + 0.01); tie.rotation.x = tilt;
+    const knot = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.028, 0.016), tie.material); knot.position.set(hp.x, y1 - 0.014, z1 + 0.012); knot.rotation.x = tilt;
+    for (const o of [shirt, tie, knot]) { o.castShadow = true; o.userData.agent = id; onBone(model, 'spine_03', o, o.position.clone()); }
+  }
+}
+const MX_EYES = { guardian: 0.072, mail: 0.068, money: 0.064 };   // eye height above the head bone
+function makeMixamo(id, name) {
+  const kind = MX_FEMALE.has(id) ? 'f' : 'm';
+  const model = SkeletonUtils.clone(base.models[id].scene);
+  const pickMeshes = [];
+  model.traverse((m) => {
+    if (m.isBone) { m.name = mxName(m.name); return; }
+    if (!m.isMesh) return;
+    m.castShadow = true; m.receiveShadow = !SMALL; m.frustumCulled = false;
+    m.material = m.material.clone(); m.material.envMapIntensity = 0.55;
+    if (/hair|eyelash/i.test(m.material.name || '') || m.material.alphaMap || m.material.transparent) { m.material.alphaTest = 0.45; m.material.transparent = false; m.material.side = THREE.DoubleSide; }
+    m.userData.agent = id; pickMeshes.push(m);
+  });
+  const gear = hobbyGear({ id, kind, model });
+  mxLooks(id, model);
+  model.traverse((m) => { if (m.isMesh && !m.userData.agent) { m.userData.agent = id; pickMeshes.push(m); } });
+  // the clip library was recorded on one body: scale its hip movement to this body's proportions
+  const pel = model.getObjectByName('pelvis'), k = pel && base.clipHipY ? pel.position.y / base.clipHipY : 1;
+  const mixer = new THREE.AnimationMixer(model);
+  const clipFor = (n) => { const c = base.clips[n] || base.clips.idle; const key = n + '@' + id; if (base.fit[key]) return base.fit[key];
+    return (base.fit[key] = new THREE.AnimationClip(c.name, c.duration, c.tracks.map((t) => (t.name === 'pelvis.position' ? (() => { const q = t.clone(); for (let i = 0; i < q.values.length; i++) q.values[i] *= k; return q; })() : t)))); };
+  const act = {};
+  for (const [a, f] of Object.entries(MX_ACT)) act[a] = mixer.clipAction(clipFor(f(id)));
+  if (MX_HOBBY[id]) act.hobby = mixer.clipAction(clipFor(MX_HOBBY[id]));
+  for (const a of Object.values(act)) a.time = Math.random() * 2;
+  if (PERSONA[id]) act.walk.timeScale = PERSONA[id].stride;
+  act.idle.play();
+  const [x, z] = deskSpot(id);
+  model.position.set(x, 0, z); model.rotation.y = deskFace(id);
+  scene.add(model);
+  const bones = {}; model.traverse((b) => { if (b.isBone && !bones[b.name]) bones[b.name] = b; });
+  const el = tagEl(name, CREW[id].color); const tag = new CSS2DObject(el); tag.position.set(0, 2.05, 0); model.add(tag);
+  pickables.push(...pickMeshes);
+  return { id, name, model, mixer, act, bones, rest: {}, tag, cur: 'idle', path: [], el, goal: 'desk', nextWander: performance.now() + 3000 + Math.random() * 20000,
+    speed: PERSONA[id] ? PERSONA[id].speed : kind === 'f' ? 1.25 : 1.3, state: 'idle', faceAt: null, back: 0, sitting: false, human: true, mx: true, kind, fingers: [], gear };
+}
 function makeHuman(id, name) {
+  if (base.mx && base.models[id]) return makeMixamo(id, name);
   const o = OUTFIT[id] || OUTFIT.chief, kind = o.body;
   const src = base.bodies[kind];
   const model = SkeletonUtils.clone(src.scene);
@@ -991,13 +1092,15 @@ function relaxHands(p) {
   for (const [b, q] of p.fingers) b.quaternion.slerp(q, 0.72);
 }
 // at the desk: the library's seated loop, with a little life in the hands and head
+const MX_SIT_IN = 0.15;
 function typeAtDesk(p, t) {
   const b = p.bones; if (!b.hand_l) return;
   if (p.anchor && p.anchor.kind === 'desk' && !p.settle && p.state === 'working') {
     const tap = (k) => Math.max(0, Math.sin(t * 11 + k)) * 0.012;
-    reach(p, 'l', loc(p, 0.16, 1.035 + tap(0), 0.6), elbowOut(p, 'l', 0.75, 0));
+    const kz = p.mx ? -MX_SIT_IN : 0;   // the keyboard stays put when the chair rolls in
+    reach(p, 'l', loc(p, 0.16, 1.035 + tap(0), 0.6 + kz), elbowOut(p, 'l', 0.75, 0));
     const mx = Math.sin(t * 0.7) * 0.03 + Math.sin(t * 2.3) * 0.012, mz = Math.cos(t * 0.9) * 0.025;
-    reach(p, 'r', loc(p, -0.32 + mx, 1.03, 0.56 + mz), elbowOut(p, 'r', 0.75, 0));
+    reach(p, 'r', loc(p, -0.32 + mx, 1.03, 0.56 + mz + kz), elbowOut(p, 'r', 0.75, 0));
   }
   b.hand_l.rotateZ(Math.sin(t * 10.5) * 0.06); b.hand_r.rotateZ(Math.sin(t * 9.3 + 1.7) * 0.06);
   if (b.Head) b.Head.rotateY(Math.sin(t * 0.5) * 0.08);
@@ -1007,8 +1110,8 @@ function typeAtDesk(p, t) {
 // Bone helpers, measured on this skeleton: raising an arm forward is upperarm Z (right -, left +), out to the side
 // is upperarm X (right -, left +), bending the elbow is lowerarm Z (right +, left -), leaning forward is spine X +.
 const armFwd = (p, s, a) => p.bones['upperarm_' + s]?.rotateZ(s === 'r' ? -a : a);
-const armOut = (p, s, a) => p.bones['upperarm_' + s]?.rotateX(s === 'r' ? -a : a);
-const elbow = (p, s, a) => p.bones['lowerarm_' + s]?.rotateZ(s === 'r' ? a : -a);
+const armOut = (p, s, a) => p.bones['upperarm_' + s]?.rotateX(s === 'r' || p.mx ? -a : a);
+const elbow = (p, s, a) => p.bones['lowerarm_' + s]?.rotateZ(s === 'r' || p.mx ? a : -a);
 const lean = (p, a) => p.bones.spine_02?.rotateX(a);
 // ---------- two-bone arm IK: a hand onto a point in the world, the elbow bending toward a pole. Runs after the clip and
 // the FK pose, so the body language stays and only the arm is solved. w blends from the posed hand (0) to the target (1).
@@ -1645,7 +1748,7 @@ function arriveHobby(p) {
   }
   if (p.goal !== 'hobby' || !h) return;
   p.hobby = h; if (p.gear) p.gear.forEach((g) => (g.visible = true));
-  play(p, h.clip);
+  play(p, p.mx && p.act.hobby && base.clips[MX_HOBBY[p.id]] ? 'hobby' : h.clip);
   if (h.loop) { p.hobbyRoute = ((p.hobbyRoute || 0) + 1) % h.loop.length; p.path = navPath(p.model.position, h.loop[p.hobbyRoute]); p.faceAt = null; }
   else if (h.pace) { p.paceI = 0; p.paceWait = performance.now() + 2500; }
 }
@@ -1663,8 +1766,9 @@ function stepHobby(p, now) {
   else if (p.zen && ZEN.pose) ZEN.pose(p, now / 1000);
   const h = p.hobby; if (!h) return;
   const t = now / 1000 + p.id.length;
-  if (h.pose) h.pose(p, t);
-  if (h.ik) h.ik(p, t);
+  const mocap = p.mx && p.cur === 'hobby';   // a motion capture hobby clip already moves the arms
+  if (h.pose && !mocap) h.pose(p, t);
+  if (h.ik && !mocap) h.ik(p, t);
   if (h.pace && !p.path.length && now > p.paceWait) { p.paceI = 1 - p.paceI; p.path = [new THREE.Vector3(h.pace[p.paceI][0], 0, h.pace[p.paceI][1])]; p.paceWait = Infinity; }
 }
 // the props loop runs on its own, so it never fights the main render loop
@@ -2700,12 +2804,12 @@ const tmp = new THREE.Vector3();
 
 // ---------- personality: pace, stride and posture per agent, plus their own habits when standing about ----------
 const turnHead = (p, y, x = 0) => { const h = p.bones.Head; if (h) { h.rotateY(y); h.rotateX(x); } };
-const handsBehind = (p) => { for (const sd of ['l', 'r']) { armFwd(p, sd, -0.42); armOut(p, sd, -0.18); elbow(p, sd, 1.05); } };
-const armsCrossed = (p) => { for (const sd of ['l', 'r']) { armFwd(p, sd, 0.85); armOut(p, sd, -0.55); elbow(p, sd, 2.15); } };
-const phoneEar = (p) => { armFwd(p, 'r', 0.55); armOut(p, 'r', 0.35); elbow(p, 'r', 2.45); const h = p.bones.Head; if (h) { const e = h.getWorldPosition(new THREE.Vector3()); const r = p.model.rotation.y; e.x -= Math.cos(r) * 0.1; e.z += Math.sin(r) * 0.1; e.y -= 0.02; reach(p, 'r', e, elbowOut(p, 'r', 1.1, -0.1)); } };
-const filming = (p, t) => { armFwd(p, 'r', 1.25 + Math.sin(t * 0.8) * 0.05); armOut(p, 'r', 0.1); elbow(p, 'r', 0.45); };
-const tablet = (p) => { armFwd(p, 'l', 0.75); elbow(p, 'l', 1.55); armFwd(p, 'r', 0.35); elbow(p, 'r', 1.2); turnHead(p, 0, 0.28); };
-const clasped = (p) => { for (const sd of ['l', 'r']) { armFwd(p, sd, 0.32); armOut(p, sd, -0.3); elbow(p, sd, 0.95); } };
+const handsBehind = (p) => { if (p.mx) { reach(p, 'l', loc(p, 0.07, 0.98, -0.17), elbowOut(p, 'l', 1.0, -0.5)); reach(p, 'r', loc(p, -0.07, 0.98, -0.17), elbowOut(p, 'r', 1.0, -0.5)); return; } for (const sd of ['l', 'r']) { armFwd(p, sd, -0.42); armOut(p, sd, -0.18); elbow(p, sd, 1.05); } };
+const armsCrossed = (p) => { if (p.mx) { reach(p, 'r', loc(p, 0.1, 1.27, 0.15), elbowOut(p, 'r', 1.15, 0.45)); reach(p, 'l', loc(p, -0.1, 1.24, 0.12), elbowOut(p, 'l', 1.15, 0.45)); return; } for (const sd of ['l', 'r']) { armFwd(p, sd, 0.85); armOut(p, sd, -0.55); elbow(p, sd, 2.15); } };
+const phoneEar = (p) => { if (!p.mx) { armFwd(p, 'r', 0.55); armOut(p, 'r', 0.35); elbow(p, 'r', 2.45); } const h = p.bones.Head; if (h) { const e = h.getWorldPosition(new THREE.Vector3()); const r = p.model.rotation.y; e.x -= Math.cos(r) * 0.1; e.z += Math.sin(r) * 0.1; e.y -= 0.02; reach(p, 'r', e, elbowOut(p, 'r', 1.1, -0.1)); } };
+const filming = (p, t) => { if (p.mx) { reach(p, 'r', loc(p, -0.12, 1.42 + Math.sin(t * 0.8) * 0.02, 0.42), elbowOut(p, 'r', 1.2, 0)); return; } armFwd(p, 'r', 1.25 + Math.sin(t * 0.8) * 0.05); armOut(p, 'r', 0.1); elbow(p, 'r', 0.45); };
+const tablet = (p) => { if (p.mx) { reach(p, 'l', loc(p, 0.06, 1.12, 0.3), elbowOut(p, 'l', 1.0, -0.1)); reach(p, 'r', loc(p, -0.1, 1.14, 0.32), elbowOut(p, 'r', 1.0, -0.1)); turnHead(p, 0, 0.28); return; } armFwd(p, 'l', 0.75); elbow(p, 'l', 1.55); armFwd(p, 'r', 0.35); elbow(p, 'r', 1.2); turnHead(p, 0, 0.28); };
+const clasped = (p) => { if (p.mx) { reach(p, 'l', loc(p, 0.02, 0.98, 0.2), elbowOut(p, 'l', 0.9, -0.2)); reach(p, 'r', loc(p, -0.03, 0.99, 0.2), elbowOut(p, 'r', 0.9, -0.2)); return; } for (const sd of ['l', 'r']) { armFwd(p, sd, 0.32); armOut(p, sd, -0.3); elbow(p, sd, 0.95); } };
 const PERSONA = {
   chief:      { speed: 1.18, stride: 0.95, walk: (p) => lean(p, -0.03), idle: (p, t) => { lean(p, -0.03); if (Math.sin(t * 0.13) > -0.2) handsBehind(p); turnHead(p, Math.sin(t * 0.4) * 0.25); } },
   money:      { speed: 1.42, stride: 1.12, walk: (p, t) => { if (Math.sin(t * 0.21) > 0.3) tablet(p); }, idle: (p) => tablet(p) },
@@ -2720,11 +2824,20 @@ const PERSONA = {
   guardian:   { speed: 1.24, stride: 1.0, walk: (p, t) => turnHead(p, Math.sin(t * 0.55) * 0.55), idle: (p, t) => { armsCrossed(p); turnHead(p, Math.sin(t * 0.45) * 0.7); } },
   mail:       { speed: 1.62, stride: 1.2, walk: (p) => { armFwd(p, 'l', 0.6); elbow(p, 'l', 1.6); }, idle: (p) => { armFwd(p, 'l', 0.6); elbow(p, 'l', 1.6); } },
 };
+const MX_PERSONA = {
+  nakh: { idle: () => {} },                                  // the talking clip already gestures
+  coach: { idle: () => {} },
+  systems: { idle: (p, t) => { lean(p, 0.12); reach(p, 'l', loc(p, 0.13, 1.06 + Math.sin(t * 6) * 0.01, 0.3), elbowOut(p, 'l', 0.9, -0.2)); reach(p, 'r', loc(p, -0.13, 1.06 + Math.sin(t * 7 + 1) * 0.01, 0.3), elbowOut(p, 'r', 0.9, -0.2)); } },
+  mail: { idle: (p) => reach(p, 'l', loc(p, 0.16, 1.08, 0.24), elbowOut(p, 'l', 0.9, -0.3)), walk: (p) => reach(p, 'l', loc(p, 0.16, 1.08, 0.24), elbowOut(p, 'l', 0.9, -0.3)) },
+  properties: { walk: () => {} },
+  kay: { walk: (p) => lean(p, -0.02), idle: (p, t) => turnHead(p, Math.sin(t * 0.6) * 0.3) },   // the phone call is his hobby clip, with the phone in hand
+};
 function persona(p, t) {
-  const P = PERSONA[p.id]; if (!P || p.sitting || p.zen || p.gameArrived || p.settle || p.away) return;
+  const P = p.mx && MX_PERSONA[p.id] ? { ...PERSONA[p.id], ...MX_PERSONA[p.id] } : PERSONA[p.id]; if (!P || p.sitting || p.zen || p.gameArrived || p.settle || p.away) return;
   if (p.hobby && !p.path.length) return;           // the hobby has its own pose
   if (p.path.length) { if (P.walk) P.walk(p, t); return; }
   if (p.goal === 'chat') { if (p.id === 'nakh' && P.idle) P.idle(p, t); return; }
+  if (p.goal === 'fix' && p.mx) { lean(p, 0.4); reach(p, 'r', loc(p, -0.15, 0.95 + Math.sin(t * 4) * 0.05, 0.45), elbowOut(p, 'r', 1.0, 0)); return; }
   if (p.goal === 'fix') { lean(p, 0.42); armFwd(p, 'r', 0.9); elbow(p, 'r', 0.8 + Math.sin(t * 4) * 0.25); return; }
   if (P.idle) P.idle(p, t);
 }
@@ -2990,7 +3103,8 @@ function linkIn() {
   const c = h.get('card'); if (c) CC.showCard(c);
 }
 addEventListener('hashchange', linkIn);
-function crewReady() { linkIn(); testHooks(); $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700); applyData(); try { camPeople(); } catch (e) { console.warn(e); window.__show && window.__show('CAM ' + e.stack); } }
+function crewReady() { if (hash.has('debug')) window.__D = { camera, controls, people, base, renderer, scene };   // #debug: poke at the scene from the console
+  linkIn(); testHooks(); $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700); applyData(); try { camPeople(); } catch (e) { console.warn(e); window.__show && window.__show('CAM ' + e.stack); } }
 function loadXbot() {
   new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('assets/Xbot.glb', (gltf) => { base = gltf; crewReady(); },
     undefined, () => { $('load').textContent = 'Could not load the Crew. Check the connection.'; });
@@ -2998,6 +3112,20 @@ function loadXbot() {
 {
   // people: two bodies plus the shared animation library; the old mannequin if any of it fails to load
   const L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), get = (u) => new Promise((ok, no) => L.load(u, ok, undefined, no));
+  // the Mixamo crew first (#oldpeople brings back the previous bodies)
+  const ids = Object.keys(MX_CAST);
+  const mixamo = hash.has('oldpeople') ? Promise.reject(new Error('old people asked for')) : Promise.all([get('assets/people/mixamo/clips.glb'), ...ids.map((id) => get('assets/people/mixamo/' + MX_CAST[id] + '.glb'))]);
+  mixamo.then(([lib, ...models]) => {
+    const clips = {};
+    for (const c of lib.animations) {
+      for (const t of c.tracks) { const [bn, prop] = t.name.split('.'); t.name = mxName(bn) + '.' + prop; }
+      c.tracks = c.tracks.filter((t) => t.name.endsWith('.quaternion') || t.name === 'pelvis.position');
+      clips[c.name] = c;
+    }
+    let hip = null; lib.scene.traverse((o) => { if (o.isBone && !hip && /Hips$/.test(o.name)) hip = o; });
+    base = { human: true, mx: true, models: Object.fromEntries(ids.map((id, i) => [id, models[i]])), clips, clipHipY: hip ? hip.position.y : 0, fit: {} };
+    crewReady();
+  }).catch((err) => { console.warn('Mixamo crew did not load, using the previous bodies', err);
   Promise.all([get('assets/people/male.glb'), get('assets/people/female.glb'), get('assets/people/anims.glb')]).then(([m, f, a]) => {
     const clips = {};
     for (const c of a.animations) {
@@ -3039,6 +3167,7 @@ function loadXbot() {
     base = { human: true, bodies: { m, f }, clips };
     crewReady();
   }).catch((e) => { console.warn('people failed, using the mannequin', e); window.__show && window.__show('PEOPLE FAIL ' + (e && (e.stack || e.message || e))); loadXbot(); });
+  });
 }
 // soft rim light from behind the offices, so faces and shoulders read against the dark
 { const rim = new THREE.DirectionalLight('#bcd2ff', 0.35); rim.position.set(0, 9, -26); scene.add(rim); }

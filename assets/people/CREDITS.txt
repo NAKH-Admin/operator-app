@@ -4,3 +4,10 @@ People in the Bunker
 - anims.glb: Quaternius "Universal Animation Library" [Standard] (UAL1_Standard), CC0 1.0, trimmed to 9 clips, mannequin mesh removed.
   https://quaternius.com/packs/universalanimationlibrary.html
 Clothes, hair and skin tones are added in code (app/bunker.html).
+
+The Crew (since Dec 30 2026)
+- mixamo/*.glb: Adobe Mixamo characters (Joe, Louise, Josh, Kate, Remy, Shannon, Lewis, Adam, Steve, Suzie, Leonard, David),
+  downloaded on Hussain's Adobe account, converted from FBX (textures 1024 px JPEG, extra maps removed, vertices welded,
+  one shared skeleton). Used inside this app under Adobe's Mixamo terms; not for redistribution as standalone files.
+- mixamo/clips.glb: 24 Mixamo motion capture clips (idle, walk, sit, type, phone, golf, throw ...) at 15 keys a second.
+- male.glb, female.glb and anims.glb stay as the fallback (#oldpeople, or if the Crew fails to load).
