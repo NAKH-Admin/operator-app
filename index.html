@@ -176,6 +176,21 @@
   .row .t { color: rgba(255,255,255,.8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row .s { flex: none; font: 500 9.5px/1.6 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
   .list { padding: 2px 14px; border-radius: 20px; }
+  .chips { display: flex; justify-content: center; gap: 8px; margin-top: 16px; }
+  .chips button { height: 32px; padding: 0 14px; border-radius: 99px; background: rgba(255,255,255,.04); border: .6px solid var(--hair); color: var(--gold); font: 500 13px/1 -apple-system, system-ui; display: flex; align-items: center; gap: 7px; }
+  .chips button b { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: var(--gold); color: #000; font: 600 11px/18px -apple-system, system-ui; }
+  .chips button[hidden] { display: none; }
+  .scr h4 { margin: 22px 2px 8px; font: 500 10.5px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: rgba(201,169,110,.85); }
+  .scr .item { display: flex; gap: 12px; align-items: flex-start; padding: 12px 2px; border-bottom: .5px solid var(--line); cursor: pointer; }
+  .scr .item:last-child { border-bottom: 0; }
+  .scr .item .glyph { --s: 26px; flex: none; margin-top: 1px; }
+  .scr .item .w { flex: 1; min-width: 0; font-size: 15px; line-height: 1.35; color: rgba(255,255,255,.88); }
+  .scr .item .m { display: block; margin-top: 4px; font: 500 9.5px/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+  .scr .item .go { flex: none; color: var(--gold); font-size: 15px; margin-top: 2px; }
+  .scr .agent-h { display: flex; align-items: center; gap: 10px; margin: 26px 2px 4px; font: 600 17px/1 -apple-system, system-ui; cursor: pointer; }
+  .scr .agent-h .glyph { --s: 28px; }
+  .scr .agent-h span.mono { margin-left: auto; color: var(--faint); font-size: 10px; letter-spacing: .12em; }
+  .scr .empty { margin: 40px 0; text-align: center; color: var(--dim); }
   .list .row:last-child, .list .ev:last-child { border-bottom: 0; }
   .bar { display: flex; gap: 10px; margin-top: 30px; }
   .bar button { flex: 1; height: 46px; border-radius: 99px; border: .6px solid var(--hair); font: 500 9.5px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--dim); background: rgba(255,255,255,.02); }
@@ -281,6 +296,7 @@
       <div class="reactor" id="reactor"></div>
       <h1 id="greeting"></h1>
       <div class="status"><span id="dot" class="dot"></span><span id="statusText" class="mono">Connecting</span><span class="sep">&middot;</span><span id="working" class="mono">All quiet</span></div>
+      <div class="chips"><button id="chipBrief" data-screen="brief">Brief</button><button id="chipNeeds" data-screen="needs">Needs</button><button id="chipWrap" data-screen="wrap" hidden>Wrap</button></div>
     </header>
     <div id="webHint" class="webhint glass" hidden><span>This is the web version. For voice, use the <b>Arc app</b>: the gold reactor icon on your home screen (no WEB badge).</span><button id="webHintOk" aria-label="Got it">Got it</button></div>
 
@@ -313,6 +329,11 @@
       <div class="voice"><p class="mono vl">Listening</p><p class="vt"></p><div class="vb"><button type="button" class="send">&#8593; Send</button><button type="button" class="redo">&#8634; Redo</button></div></div>
       <form id="askForm" class="ask"><textarea id="askText" rows="1" placeholder="Tell Arc" enterkeyhint="send"></textarea><button type="submit" aria-label="Send">&#8593;</button></form>
     </div>
+  </div>
+  <div id="screen" class="room">
+    <header><h2 id="screenName"></h2><button id="screenClose" aria-label="Close">&#10005;</button></header>
+    <p id="screenSub" class="lane mono"></p>
+    <div id="screenBody" class="body scr"></div>
   </div>
   <div id="room" class="room">
     <header><span id="roomGlyph"></span><h2 id="roomName"></h2><a id="roomBunker" class="bk" href="bunker.html">See in the Bunker</a><button id="roomClose" aria-label="Close">&#10005;</button></header>
@@ -915,6 +936,58 @@ $('pairBtn').addEventListener('click', () => {
   if (!t) { toast('That link does not look right'); return; }
   store.set('op_token', t); location.replace(location.pathname);
 });
+// Brief (7 am), Wrap (6:30 pm) and Needs: what the Crew publishes in state.brief, state.wrap and state.needs.
+// Tap a line to go to its card, or to the agent's room when there is no card.
+let openScreen = null;
+const parseJSON = (t) => { try { return t ? JSON.parse(t) : null; } catch { return null; } };
+const cardByRef = (ref) => { const r = String(ref || '').replace(/^card\s+/, ''); return r && !/^(job|action)\s/.test(String(ref)) ? (state?.cards || []).find((c) => c.id.startsWith(r)) : null; };
+const agentId = (nameOrId) => ((state?.crew || []).find((a) => a.name === nameOrId || a.id === nameOrId) || {}).id || NAME_IDS[nameOrId] || 'chief';
+function itemHtml(what, meta, ref, agent) {
+  const c = cardByRef(ref), aid = agentId(agent);
+  return `<div class="item" data-card="${c ? esc(c.id) : ''}" data-agent="${esc(aid)}">${glyph(aid, 26)}<div class="w">${esc(what)}<span class="m">${esc(meta)}</span></div><span class="go">${c ? '&rsaquo;' : ''}</span></div>`;
+}
+function chipCounts(d) {
+  const s = d?.state || {};
+  const brief = parseJSON(s.brief), wrap = parseJSON(s.wrap), needs = parseJSON(s.needs) || [];
+  const badge = (el, n, label) => { el.innerHTML = label + (n ? ` <b>${n}</b>` : ''); };
+  badge($('chipBrief'), (brief?.items || []).filter((i) => i.needsYou).length, 'Brief');
+  badge($('chipNeeds'), needs.reduce((n, a) => n + a.yourCall.length + a.tools.length + a.failing.length, 0), 'Needs');
+  $('chipWrap').hidden = !(wrap?.items || []).length;
+  badge($('chipWrap'), (wrap?.items || []).filter((i) => i.needsYou).length, 'Wrap');
+}
+function renderScreen() {
+  if (!openScreen || !state) return;
+  const s = state.state || {}, body = $('screenBody'), top = body.scrollTop;
+  if (openScreen === 'needs') {
+    const all = (parseJSON(s.needs) || []).filter((a) => a.yourCall.length + a.others.length + a.tools.length + a.failing.length);
+    $('screenName').textContent = 'Needs';
+    $('screenSub').textContent = 'What each of the Crew is waiting on';
+    const block = (title, items, a) => items.length ? `<h4>${title}</h4>` + items.map((i) => itemHtml(i.what, [i.on, 'since ' + (i.since || '').slice(5)].filter(Boolean).join(' · '), i.ref, a.id)).join('') : '';
+    body.innerHTML = all.length ? all.map((a) => `<div class="agent-h" data-agent="${esc(a.id)}">${glyph(a.id, 28)}${esc(a.name)}<span class="mono">${a.openJobs} open</span></div>`
+      + block('Your call', a.yourCall, a) + block('Blocked on a tool or sign in', a.tools, a) + block('Failed', a.failing, a) + block('Waiting on others', a.others, a)).join('')
+      : '<p class="empty">Nobody is waiting on anything.</p>';
+  } else {
+    const b = parseJSON(s[openScreen]);
+    $('screenName').textContent = openScreen === 'brief' ? 'Morning brief' : 'Evening wrap';
+    $('screenSub').textContent = b?.date ? new Date(b.date + 'T12:00').toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' }) : '';
+    const items = b?.items || [], mine = items.filter((i) => i.needsYou), rest = items.filter((i) => !i.needsYou);
+    const list = (xs) => xs.map((i) => itemHtml(i.what, [i.agent, i.when].filter(Boolean).join(' · '), i.ref, i.agent)).join('');
+    body.innerHTML = items.length ? (mine.length ? `<h4>Needs you · ${mine.length}</h4>${list(mine)}` : '') + (rest.length ? `<h4>On the go</h4>${list(rest)}` : '')
+      : `<p class="empty">${openScreen === 'brief' ? 'The brief comes at 7 am.' : 'The wrap comes at 6:30 pm.'}</p>`;
+  }
+  body.scrollTop = top;
+}
+function showScreen(name) { if (!['brief', 'wrap', 'needs'].includes(name)) return; closeRoom(); openScreen = name; $('screen').classList.add('show'); $('screenBody').scrollTop = 0; renderScreen(); }
+function closeScreen() { openScreen = null; $('screen').classList.remove('show'); }
+$('screenClose').addEventListener('click', closeScreen);
+document.querySelector('.chips').addEventListener('click', (e) => { const b = e.target.closest('button[data-screen]'); if (b) showScreen(b.dataset.screen); });
+$('screenBody').addEventListener('click', (e) => {
+  const it = e.target.closest('.item, .agent-h'); if (!it) return;
+  if (it.dataset.card) { closeScreen(); location.hash = 'card=' + encodeURIComponent(it.dataset.card); }
+  else if (it.dataset.agent) { closeScreen(); openRoom(it.dataset.agent); }
+});
+{ const base = render; render = (d) => { base(d); chipCounts(d); renderScreen(); }; }
+
 if (DEMO) { $('main').hidden = false; $('dock').hidden = false; state = demoData(); render(state); }
 else if (!TOKEN) { $('gate').style.display = 'block'; }
 else {
@@ -937,9 +1010,11 @@ else {
 // Links in from the Bunker or an alert: #room=<agent> opens that agent's room, #card=<id> brings up that card.
 function followLink() {
   const h = new URLSearchParams(location.hash.slice(1));
-  const room = h.get('room'), card = h.get('card');
-  if (!room && !card) return;
+  const room = h.get('room'), card = h.get('card'), screen = h.get('screen');
+  if (!room && !card && !screen) return;
   history.replaceState(null, '', location.pathname + location.search);
+  if (screen) { showScreen(screen); return; }
+  closeScreen();
   if (room) { openRoom(room); return; }
   closeRoom();
   const el = $('c-' + card);
