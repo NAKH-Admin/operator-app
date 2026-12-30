@@ -27,6 +27,8 @@
     overflow: hidden; text-overflow: ellipsis; }
   .tag.dog .n { background: rgba(40,30,20,.7); font-weight: 500; font-size: 11px; }
   .tag, .room { transition: opacity .45s ease; }
+  /* inside the Arc app on a phone, Arc's floating bubble does the asking and talking, so the Bunker's own bar steps aside */
+  @media (max-width: 519px) { body.in-arc #dock { display: none; } }
   #dock { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 12px); z-index: 6; max-width: min(1100px, 94vw);
     padding: 7px 8px; border-radius: 18px; background: rgba(14,16,22,.58); border: 1px solid rgba(255,255,255,.1);
     backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
@@ -101,6 +103,7 @@ import { createCC } from './cc.js';
 const CONFIG = { supabaseUrl: 'https://iptujnpsapezqyetredr.supabase.co', publishableKey: 'sb_publishable_f5HbvKgYe9P6sp2QAEuL7w_xQO7VN4K' };
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 const hash = new URLSearchParams(location.hash.slice(1));
+if (new URLSearchParams(location.search).get('in') === 'arc') document.body.classList.add('in-arc');   // opened from Arc's Bunker tab
 if (hash.has('debug')) { const show = (m) => { const d = document.createElement('pre'); d.style.cssText = 'position:fixed;left:10px;top:60px;z-index:99;color:#f88;font:12px monospace;white-space:pre-wrap;max-width:90vw'; d.textContent = m; document.body.appendChild(d); }; addEventListener('error', (e) => show('ERR ' + e.message + ' @' + e.lineno)); addEventListener('unhandledrejection', (e) => show('REJ ' + (e.reason && (e.reason.stack || e.reason.message || e.reason)))); window.__show = show; }
 if (hash.get('t')) { store.set('op_token', hash.get('t')); history.replaceState(null, '', location.pathname); }
 const TOKEN = store.get('op_token');
