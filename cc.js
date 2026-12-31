@@ -200,21 +200,17 @@ export function createCC({ rpc, demo, colors, names, onAgent, dock, changed = ()
   // ---------- HUD and TV mode ----------
   function toggleHud() { const h = document.body.classList.toggle('cc-hide'); hudBtn.textContent = h ? 'Show panels' : 'Hide panels'; }
   hudBtn.onclick = toggleHud;
-  let tvTimer = 0, tvStep = 0, moveT = 0;
+  let tvTimer = 0, moveT = 0, lastInput = 0;
+  for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, () => { lastInput = performance.now(); }, true);
   function setTV(on) {
     document.body.classList.toggle('tv', on); tvBtn.classList.toggle('on', on); try { localStorage.setItem('cc.tv', on ? '1' : '0'); } catch {}
-    clearInterval(tvTimer); if (!on) return;
-    // a tour: the overview, then two close ups (whoever is working, otherwise a room), and round again
-    let near = 0;
-    const tour = () => {
-      const d = dock(); if (!d) return;
-      if (tvStep++ % 3 === 0) { d.goView('overview'); return; }
-      const busy = (data?.crew || []).filter((a) => a.state === 'working').map((a) => a.id);
-      if (busy.length && near % 3 !== 2) d.goAgent(busy[near % busy.length]);
-      else d.goView(d.views[1 + (near % (d.views.length - 1))]);
-      near++;
-    };
-    setTimeout(tour, 300); tvTimer = setInterval(tour, 22000);
+    clearInterval(tvTimer);
+    const d = dock();
+    if (!on) { if (d) { d.setFlat(false); d.goView('overview'); } return; }
+    // the TV is a flat panel: the whole office at a glance. Pick a room or a person and it flies there; a minute
+    // after the last touch it settles back to the plan
+    if (d) d.setFlat(true); else setTimeout(() => dock()?.setFlat(true), 1500);
+    tvTimer = setInterval(() => { const dd = dock(); if (dd && performance.now() - lastInput > 60000 && !dd.busy()) dd.setFlat(true); }, 5000);
   }
   tvBtn.onclick = () => setTV(!document.body.classList.contains('tv'));
   addEventListener('pointermove', () => { document.body.classList.add('cc-moved'); clearTimeout(moveT); moveT = setTimeout(() => document.body.classList.remove('cc-moved'), 3000); });

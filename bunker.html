@@ -201,9 +201,27 @@ function frameFree(force) {
   const L = vis('cc-needs'), R = vis('cc-today'), K = vis('cc-kpis');
   let x0 = L && L.left < W / 3 ? L.right : 0, x1 = R && R.right > W * 2 / 3 ? R.left : W, y0 = K ? K.bottom : 0;
   if (W < 900 || x1 - x0 < W * 0.4) { x0 = 0; x1 = W; }
-  const dx = Math.round((x0 + x1) / 2 - W / 2), dy = Math.round(Math.max(0, y0 - 40) / 2), key = W + ',' + H + ',' + dx + ',' + dy;
+  const yb = H - 20;   // the ask bar fades on the TV, so the plan can use the full height
+  const dx = Math.round((x0 + x1) / 2 - W / 2), dy = Math.round(Math.max(0, y0 - 40) / 2), key = W + ',' + H + ',' + dx + ',' + dy + ',' + flat.on;
   if (!force && key === freeKey) return; freeKey = key;
   if (dx || dy) camera.setViewOffset(W, H, -dx, -dy, W, H); else camera.clearViewOffset();
+  if (flat.on) fitFlat((x1 - x0) / W, (yb - y0 - 16) / H);
+}
+// TV mode: the whole office at a glance, like a floor plan seen from just off straight down. A long lens from high up
+// keeps it nearly flat (little perspective), and it's fitted to the open space between the panels. Fixed, no tour.
+const flat = { on: false, fov: 0, far: 0, tilt: 0.3, fovTV: 14, box: [-26, 29.5, -18.5, 19.5] };
+function fitFlat(fw, fh) {
+  const [x0, x1, z0, z1] = flat.box, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, bw = x1 - x0, bd = (z1 - z0) * Math.cos(flat.tilt) + H * Math.sin(flat.tilt);
+  const vh = 2 * Math.tan(THREE.MathUtils.degToRad(flat.fovTV) / 2);   // visible height per metre of distance
+  const dist = Math.max(bd / (vh * Math.max(0.2, fh)), bw / (vh * camera.aspect * Math.max(0.2, fw))) * 1.02;
+  camera.position.set(cx, Math.cos(flat.tilt) * dist, cz + Math.sin(flat.tilt) * dist); controls.target.set(cx, 0, cz);
+  controls.update();
+}
+function setFlat(on) {
+  if (on === flat.on) return;
+  if (on) { flat.fov = camera.fov; flat.far = camera.far; flat.maxD = controls.maxDistance; camera.fov = flat.fovTV; camera.far = 600; controls.maxDistance = Infinity; controls.autoRotate = false; controls.enabled = false; }
+  else { camera.fov = flat.fov || 42; camera.far = flat.far || 200; controls.maxDistance = flat.maxD || 60; controls.enabled = true; }
+  flat.on = on; camera.updateProjectionMatrix(); frameFree(true);
 }
 setInterval(frameFree, 500);
 
@@ -3089,11 +3107,12 @@ const TOUR = [[0, 5, 9, 0, 1.6, 0], [-9.4, 4, -3, -9.4, 1, -12], [0, 4, -3, 0, 1
 if (HQ) TOUR.splice(0, TOUR.length, ...['hero1', 'hero2', 'hero3', 'hero4'].map((k) => HEROES[k]), [0, 24, 34, 0, 0, 0]);
 let touring = false;
 $('tour').onclick = async () => {
-  if (touring) return; touring = true; controls.autoRotate = false;
+  if (touring) return; touring = true; setFlat(false); controls.autoRotate = false;
   for (const [px, py, pz, tx, ty, tz] of TOUR) await fly(new THREE.Vector3(px, py, pz), new THREE.Vector3(tx, ty, tz), 3200, 2200);
-  controls.autoRotate = true; touring = false;
+  touring = false; if (document.body.classList.contains('tv')) setFlat(true); else controls.autoRotate = true;
 };
 function fly(pos, tgt, ms, hold) {
+  if (flat.on) return new Promise((res) => setTimeout(res, hold || 0));   // the TV's flat plan stays put; picking a room leaves it first
   LOD.focus = tgt.clone ? tgt.clone() : new THREE.Vector3(tgt[0], tgt[1], tgt[2]); LOD.focusUntil = performance.now() + (ms || 1500) + 400;
   return new Promise((res) => {
     const p0 = camera.position.clone(), t0 = controls.target.clone(), s = performance.now();
@@ -3305,7 +3324,7 @@ function camPeople() {
       for (const p of Object.values(people)) { const pz = zoneOf(p.model.position.x, p.model.position.z); const hide = p.away || (myZone.startsWith('office:') && pz !== myZone) || far(p.model.position, 6); const op = hide ? '0' : ''; if (p.el.style.opacity !== op) p.el.style.opacity = op; }
       if (HQ) { if (!skyView && scene.background && scene.background.isTexture) skyView = scene.background; if (skyView) scene.background = cp.y > 9 ? skyDusk : skyView; }
       for (const d of dogs) { const dd = cp.distanceTo(d.g.position); d.tagFar = d.tagFar ? dd > 16 : dd > 19; const gone = d.tagFar || far(d.g.position, 5) || (myZone.startsWith('office:') && zoneOf(d.g.position.x, d.g.position.z) !== myZone); const op = gone ? '0' : ''; if (d.tag.element.style.opacity !== op) d.tag.element.style.opacity = op; }
-      for (const o of scene.children) if (o.isCSS2DObject && o.element.classList.contains('room')) { o.getWorldPosition(tmpV); const dd = tmpV.distanceTo(cp); const hide = dd > 38 || dd < 1.5 || far(tmpV, 9); o.element.style.opacity = hide ? '0' : String(Math.min(1, (38 - dd) / 10)); }
+      for (const o of scene.children) if (o.isCSS2DObject && o.element.classList.contains('room')) { o.getWorldPosition(tmpV); const dd = tmpV.distanceTo(cp); const hide = flat.on ? false : dd > 38 || dd < 1.5 || far(tmpV, 9); o.element.style.opacity = hide ? '0' : flat.on ? '1' : String(Math.min(1, (38 - dd) / 10)); }
     }
     // adaptive resolution: under ~45 fps step the pixel ratio down, over ~57 for a while step it back up
     if (!SHOT) { frames++; if (now - fpsT > 2000) { const fps = frames * 1000 / (now - fpsT); frames = 0; fpsT = now;
@@ -3341,7 +3360,7 @@ function camPeople() {
   const mark = (k) => { for (const b of document.querySelectorAll('#dock button')) b.classList.toggle('on', b.dataset.k === k); };
   async function goView(k) {
     const v = VIEWS.find((x) => x[0] === k); if (!v) return;
-    following = null; controls.autoRotate = false; mark(k); save(k); flying = true;
+    setFlat(false); following = null; controls.autoRotate = false; mark(k); save(k); flying = true;
     const w = k === 'overview' && document.body.classList.contains('tv') ? h('tvview') : v[2];   // on the TV a lower, closer overview
     await fly(new THREE.Vector3(...w.cp), new THREE.Vector3(...w.ct), 1400, 0); flying = false;
   }
@@ -3363,7 +3382,7 @@ function camPeople() {
   }
   async function goAgent(id) {
     const p = people[id]; if (!p) return;
-    controls.autoRotate = false; mark('a:' + id); following = null; flying = true;
+    setFlat(false); controls.autoRotate = false; mark('a:' + id); following = null; flying = true;
     const q = p.model.position, f = p.model.rotation.y;
     // at a desk the monitor faces them, so film over the shoulder; anywhere else from the front
     const desk = p.sitting || (p.anchor && p.anchor.kind === 'desk') || (p.state === 'working' && p.goal === 'desk'), k = desk ? -2.3 : 3.2, sd = desk ? 1.5 : 1.4;
@@ -3440,8 +3459,8 @@ function camPeople() {
   // #cam=den / patio / games etc. work as links; otherwise come back to the last view
   const ck = hash.get('cam');
   if (ck && VIEWS.some((v) => v[0] === ck) && !HEROES[ck]) { const v = VIEWS.find((x) => x[0] === ck)[2]; camera.position.set(...v.cp); controls.target.set(...v.ct); controls.autoRotate = false; controls.update(); mark(ck); }
-  else if (!ck && !SHOT) { let k = null; try { k = localStorage.getItem('bunker.view'); } catch {} if (k && VIEWS.some((v) => v[0] === k)) setTimeout(() => goView(k), 900); }
-  DOCK = { goView, goAgent, views: VIEWS.map((v) => v[0]) };
+  else if (!ck && !SHOT && !location.hash.includes('tv') && (() => { try { return localStorage.getItem('cc.tv') !== '1'; } catch { return true; } })()) { let k = null; try { k = localStorage.getItem('bunker.view'); } catch {} if (k && VIEWS.some((v) => v[0] === k)) setTimeout(() => goView(k), 900); }
+  DOCK = { goView, goAgent, setFlat: (on) => { if (on) { following = null; mark(''); } setFlat(on); }, busy: () => touring || flying, views: VIEWS.map((v) => v[0]) };
   if (window.__B) window.__B.dock = DOCK;
 }
 
