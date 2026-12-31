@@ -81,7 +81,7 @@ const CC_CSS = `
   #cc-toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 130px); transform: translateX(-50%); z-index: 9; padding: 8px 14px; border-radius: 99px; background: rgba(14,16,22,.85); border: 1px solid var(--cc-line); font-size: 13px; opacity: 0; transition: opacity .3s; pointer-events: none; }
   body.cc-hide #cc-kpis, body.cc-hide .cc-rail, body.cc-hide #cc-reply { display: none !important; }
   #top button.on { background: rgba(216,180,106,.22); border-color: rgba(216,180,106,.55); color: #f4e3bd; }
-  body.tv #dock { width: min(820px, 90vw); }
+  body.tv #dock { width: min(820px, 90vw); transition: opacity .4s; } body.tv:not(.cc-moved) #dock:not(:focus-within):not(:has(.mic.rec)) { opacity: 0; pointer-events: none; }
   body.tv { cursor: none; } body.tv.cc-moved { cursor: default; }
   body.tv #cc-kpis { top: calc(env(safe-area-inset-top) + 66px); } body.tv .cc-kpi { min-width: 128px; padding: 10px 18px 11px; } body.tv .cc-kpi b { font-size: 30px; } body.tv .cc-kpi span { font-size: 11.5px; }
   body.tv #top .cc-clock b { font-size: 30px; } body.tv #top h1 { font-size: 22px; }
@@ -204,14 +204,17 @@ export function createCC({ rpc, demo, colors, names, onAgent, dock, changed = ()
   function setTV(on) {
     document.body.classList.toggle('tv', on); tvBtn.classList.toggle('on', on); try { localStorage.setItem('cc.tv', on ? '1' : '0'); } catch {}
     clearInterval(tvTimer); if (!on) return;
-    // a slow tour: the overview, then whoever is working, then the rooms; back to the overview every other step
-    tvTimer = setInterval(() => {
-      const d = dock(); if (!d) return; tvStep++;
+    // a tour: the overview, then two close ups (whoever is working, otherwise a room), and round again
+    let near = 0;
+    const tour = () => {
+      const d = dock(); if (!d) return;
+      if (tvStep++ % 3 === 0) { d.goView('overview'); return; }
       const busy = (data?.crew || []).filter((a) => a.state === 'working').map((a) => a.id);
-      if (tvStep % 2) d.goView('overview');
-      else if (busy.length) d.goAgent(busy[(tvStep / 2) % busy.length | 0]);
-      else d.goView(d.views[(tvStep / 2) % d.views.length | 0]);
-    }, 40000);
+      if (busy.length && near % 3 !== 2) d.goAgent(busy[near % busy.length]);
+      else d.goView(d.views[1 + (near % (d.views.length - 1))]);
+      near++;
+    };
+    setTimeout(tour, 300); tvTimer = setInterval(tour, 22000);
   }
   tvBtn.onclick = () => setTV(!document.body.classList.contains('tv'));
   addEventListener('pointermove', () => { document.body.classList.add('cc-moved'); clearTimeout(moveT); moveT = setTimeout(() => document.body.classList.remove('cc-moved'), 3000); });

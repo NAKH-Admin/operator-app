@@ -144,9 +144,12 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // ---------- renderer, scene, camera ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true });
 const SMALL = Math.min(innerWidth, innerHeight) < 700;
-// #q=high | low: high is the default on desktops, low on phones
-const Q = ['ultra', 'high', 'low'].includes(hash.get('q')) ? hash.get('q') : (SMALL ? 'low' : 'high');
-const DPR_MAX = Q === 'low' ? 1.25 : 1.5;
+// #q=ultra | high | low. Low is the default only on small touch screens (phones); TVs and laptops report small CSS sizes
+// too but have no touch, so they get high. Everything that trims the room keys off LOW, never off the screen size.
+const PHONE = SMALL && matchMedia('(pointer: coarse)').matches;
+const Q = ['ultra', 'high', 'low'].includes(hash.get('q')) ? hash.get('q') : (PHONE ? 'low' : 'high');
+const LOW = Q === 'low';
+const DPR_MAX = LOW ? 1.25 : Q === 'ultra' ? 2 : 1.5;
 renderer.setPixelRatio(Math.min(devicePixelRatio, DPR_MAX));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -181,15 +184,28 @@ controls.autoRotate = true;
 controls.autoRotateSpeed = 0.25;
 // #cam=x,y,z,tx,ty,tz: a fixed camera (for screenshots and wall displays)
 // hero shots: #cam=hero1 the Reactor court, hero2 inside Mint's office, hero3 the lounge and bar, hero4 the window wall at dusk
-const HEROES = { hero1: [-7.5, 1.75, 9.5, 0, 1.7, -0.6], hero2: [-17.7, 1.7, -10.45, -13.7, 1.25, -14.6], hero3: [12.2, 1.8, 2.6, 20, 1.1, 10], hero4: [12.4, 1.85, 0.4, 24, 2.9, 8.5], mailroom: [-14.6, 1.8, 10.6, -22.6, 1.25, 13.4], overview: [0, 24, 34, 0, 0, -1] };
+const HEROES = { hero1: [-7.5, 1.75, 9.5, 0, 1.7, -0.6], hero2: [-17.7, 1.7, -10.45, -13.7, 1.25, -14.6], hero3: [12.2, 1.8, 2.6, 20, 1.1, 10], hero4: [12.4, 1.85, 0.4, 24, 2.9, 8.5], mailroom: [-14.6, 1.8, 10.6, -22.6, 1.25, 13.4], overview: [0, 24, 34, 0, 0, -1], tvview: [3, 15.5, 25, 0, 0, -2.5] };
 if (HQ) { controls.minDistance = 0.5; controls.maxPolarAngle = Math.PI * 0.62; }
 if (HEROES[hash.get('cam')]) { const v = HEROES[hash.get('cam')]; camera.position.set(v[0], v[1], v[2]); controls.target.set(v[3], v[4], v[5]); controls.autoRotate = false; controls.minDistance = 0.5; }
 else if (hash.get('cam') === 'office') { camera.position.set(-15.6, 3.4, -6.2); controls.target.set(-15.6, 1.1, -13); controls.autoRotate = false; }
 else if (hash.get('cam')) { const v = hash.get('cam').split(',').map(Number); if (v.length === 6) { camera.position.set(v[0], v[1], v[2]); controls.target.set(v[3], v[4], v[5]); controls.autoRotate = false; } }
 addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); frameFree(true);
   renderer.setSize(innerWidth, innerHeight); labels.setSize(innerWidth, innerHeight);
 });
+// The camera's centre follows the open part of the screen: with the side panels up (TV mode, big screens) the office is
+// drawn centred between them instead of half hidden behind them. Nothing moves in the scene, only where it lands on screen.
+let freeKey = '';
+function frameFree(force) {
+  const W = innerWidth, H = innerHeight, vis = (id) => { const e = document.getElementById(id); if (!e || document.body.classList.contains('cc-hide')) return null; const r = e.getBoundingClientRect(); return r.width && getComputedStyle(e).display !== 'none' && !e.classList.contains('shut') ? r : null; };
+  const L = vis('cc-needs'), R = vis('cc-today'), K = vis('cc-kpis');
+  let x0 = L && L.left < W / 3 ? L.right : 0, x1 = R && R.right > W * 2 / 3 ? R.left : W, y0 = K ? K.bottom : 0;
+  if (W < 900 || x1 - x0 < W * 0.4) { x0 = 0; x1 = W; }
+  const dx = Math.round((x0 + x1) / 2 - W / 2), dy = Math.round(Math.max(0, y0 - 40) / 2), key = W + ',' + H + ',' + dx + ',' + dy;
+  if (!force && key === freeKey) return; freeKey = key;
+  if (dx || dy) camera.setViewOffset(W, H, -dx, -dy, W, H); else camera.clearViewOffset();
+}
+setInterval(frameFree, 500);
 
 // ---------- light: night, warm-dim base, glowing accents ----------
 scene.background = new THREE.Color(T.bg);
@@ -199,7 +215,7 @@ scene.add(new THREE.HemisphereLight(T.hemi[0], T.hemi[1], T.hemi[2]));
 const sun = new THREE.DirectionalLight(T.sun[0], T.sun[1]);   // moon, golden hour or daylight, by style
 sun.position.set(...T.sun[2]);
 sun.castShadow = true;
-sun.shadow.mapSize.set(SMALL ? 1024 : 2048, SMALL ? 1024 : 2048);
+sun.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 20, bottom: -20, near: 1, far: 80 });
 sun.shadow.bias = -0.0004;
 scene.add(sun);
@@ -373,7 +389,7 @@ for (const o of OFFICES) {
   // a small sofa and a plant, so it feels like a real office
   const sg = sofa(o.x - o.w / 2 + 0.75, o.z + o.front * 1.25, o.front > 0 ? Math.PI / 2 : -Math.PI / 2, mat.fabric); sg.scale.set(0.55, 1, 0.8);
   plant(o.x + o.w / 2 - 0.55, o.z - o.front * (OD / 2 - 0.6), 0.8);
-  if (!SMALL) lamp(o.x, o.z, c.color, 2.2, 6, 2.9);
+  if (!LOW) lamp(o.x, o.z, c.color, 2.2, 6, 2.9);
   // name on the glass
   const lab = document.createElement('div'); lab.className = 'room'; lab.style.color = c.color; lab.style.opacity = '.85'; lab.textContent = NAMES[o.id];
   const lo = new CSS2DObject(lab); lo.position.set(o.x - 0.6, 2.75, fz); scene.add(lo);
@@ -700,7 +716,7 @@ function makePerson(id, name) {
   const pickMeshes = [];
   model.traverse((o) => {
     if (!o.isMesh) return;
-    o.castShadow = true; o.receiveShadow = !SMALL;
+    o.castShadow = true; o.receiveShadow = !LOW;
     o.material = o.material.clone();
     dress(o.material, LOOKS[id] || LOOKS.chief, shirt);
     o.userData.agent = id; pickMeshes.push(o);
@@ -967,6 +983,12 @@ const MX_ACT = { idle: (id) => (id === 'chief' || id === 'guardian' || id.length
   sit: () => 'type', work: () => 'text', talk: () => 'talk', zen: () => 'sit', phone: () => 'phone', pace: () => 'phone_pace', chat: () => 'sit_talk' };
 const MX_HOBBY = { kay: 'phone_pace', growth: 'text', money: 'throw', coach: 'golf', guardian: 'look', properties: 'kneel', chief: 'idle', mail: 'idle', home: 'walk' };
 // small touches that make an operator read as their character: glasses, Warden's suit
+// the highest point of the body straight above the head bone (for hats)
+function surfTop(model, hp) {
+  const ms = []; model.traverse((m) => { if (m.isSkinnedMesh) ms.push(m); });
+  const r = new THREE.Raycaster(new THREE.Vector3(hp.x, hp.y + 1, hp.z), new THREE.Vector3(0, -1, 0)); const h = r.intersectObjects(ms, false)[0];
+  return h ? h.point.y : null;
+}
 function mxLooks(id, model) {
   model.updateMatrixWorld(true);
   const head = model.getObjectByName('Head'); if (!head) return;
@@ -989,6 +1011,41 @@ function mxLooks(id, model) {
     const ey = hp.y + (MX_EYES[id] || 0.08), fz = surf(ey, /Body/) ?? hp.z + 0.13;
     g.position.set(hp.x, ey, fz + 0.016);
     onBone(model, 'Head', g, g.position.clone());
+  }
+  if (id === 'coach') {
+    // Buck: a navy golf cap over the army helmet that's built into his model (dome a touch bigger than the helmet, brim forward)
+    const cap = new THREE.Group(), cm = new THREE.MeshStandardMaterial({ color: '#1f2f4f', roughness: 0.8 });
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.128, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), cm); dome.scale.set(1.08, 0.8, 1.16); cap.add(dome);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.129, 0.129, 0.035, 24, 1, true), cm); band.scale.set(1.08, 1.6, 1.16); band.position.y = -0.026; cap.add(band);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.008, 24, 1, false, -Math.PI / 2, Math.PI), cm); brim.scale.set(0.95, 1, 0.75); brim.position.set(0, -0.05, 0.135); brim.rotation.x = 0.12; cap.add(brim);
+    const btn = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), cm); btn.position.y = 0.092; cap.add(btn);
+    const logo = new THREE.Mesh(new THREE.CircleGeometry(0.022, 16), new THREE.MeshStandardMaterial({ color: '#f2c14e', roughness: 0.5 })); logo.position.set(0, 0.035, 0.14); logo.rotation.x = -0.45; cap.add(logo);
+    const top = surfTop(model, hp) ?? hp.y + 0.2;
+    cap.position.set(hp.x, top - 0.085, hp.z - 0.012); cap.rotation.x = -0.22;   // sits back on the head so the brim clears his eyes
+    cap.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.userData.agent = id; } });
+    onBone(model, 'Head', cap, cap.position.clone());
+  }
+  if (id === 'ssk') {
+    // Ela: green tips on the ends of her hair, blended in from about chin level down
+    model.traverse((m) => {
+      if (!m.isSkinnedMesh || !/Hair/i.test(m.name)) return;
+      const g = m.geometry, pos = g.attributes.position, tip = new Float32Array(pos.count), v = new THREE.Vector3();
+      let lo = Infinity, hi = -Infinity; const ys = new Float32Array(pos.count);
+      for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld); ys[i] = v.y; lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); }
+      const cut = lo + (hi - lo) * 0.45;
+      for (let i = 0; i < pos.count; i++) tip[i] = Math.min(1, Math.max(0, (cut - ys[i]) / ((hi - lo) * 0.3)));
+      g.setAttribute('tip', new THREE.BufferAttribute(tip, 1));
+      m.material = m.material.clone();
+      m.material.onBeforeCompile = (sh) => {
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float tip;\nvarying float vTip;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTip = tip;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTip;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.78, 0.38), vTip * 0.75);');
+      };
+      m.material.customProgramCacheKey = () => 'ela-tips';
+    });
+  }
+  if (id === 'systems') {
+    // Doki: the white lab coat becomes a charcoal hoodie, the texture kept for the folds and seams
+    model.traverse((m) => { if (m.isMesh && /Coat/i.test(m.name)) { m.material = m.material.clone(); m.material.color.set('#3a3f48'); m.material.needsUpdate = true; } });
   }
   if (id === 'guardian') {
     // Warden: the hoodie becomes a charcoal suit jacket, a white shirt and black tie at the neck, matching trousers
@@ -1019,7 +1076,7 @@ function makeMixamo(id, name) {
   model.traverse((m) => {
     if (m.isBone) { m.name = mxName(m.name); return; }
     if (!m.isMesh) return;
-    m.castShadow = true; m.receiveShadow = !SMALL; m.frustumCulled = false;
+    m.castShadow = true; m.receiveShadow = !LOW; m.frustumCulled = false;
     m.material = m.material.clone(); m.material.envMapIntensity = 0.55;
     if (/hair|eyelash/i.test(m.material.name || '') || m.material.alphaMap || m.material.transparent) { m.material.alphaTest = 0.45; m.material.transparent = false; m.material.side = THREE.DoubleSide; }
     m.userData.agent = id; pickMeshes.push(m);
@@ -1055,7 +1112,7 @@ function makeHuman(id, name) {
   const pickMeshes = [];
   model.traverse((m) => {
     if (!m.isMesh) return;
-    m.castShadow = true; m.receiveShadow = !SMALL; m.frustumCulled = false;
+    m.castShadow = true; m.receiveShadow = !LOW; m.frustumCulled = false;
     m.material = m.material.clone();
     const n = m.material.name || '';
     if (/Hair/.test(n)) { m.material.color = new THREE.Color(o.hair).multiplyScalar(1.6); m.material.alphaTest = 0.4; m.material.transparent = false; m.material.roughness = 0.8; }
@@ -3282,7 +3339,8 @@ function camPeople() {
   async function goView(k) {
     const v = VIEWS.find((x) => x[0] === k); if (!v) return;
     following = null; controls.autoRotate = false; mark(k); save(k); flying = true;
-    await fly(new THREE.Vector3(...v[2].cp), new THREE.Vector3(...v[2].ct), 1400, 0); flying = false;
+    const w = k === 'overview' && document.body.classList.contains('tv') ? h('tvview') : v[2];   // on the TV a lower, closer overview
+    await fly(new THREE.Vector3(...w.cp), new THREE.Vector3(...w.ct), 1400, 0); flying = false;
   }
   VIEWS.forEach(([k, label], i) => { const b = document.createElement('button'); b.dataset.k = k; b.innerHTML = `${label}${i < 9 ? ` <kbd>${i + 1}</kbd>` : ''}`; b.onclick = () => goView(k); vEl.appendChild(b); });
   // agents: fly over to them and keep them in view while they move about
