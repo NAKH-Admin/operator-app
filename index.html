@@ -274,6 +274,14 @@
   .room .lane { margin: 0 20px; padding: 10px 0 0; }
   .room .body { flex: 1; overflow-y: auto; padding: 4px 20px 18px; -webkit-overflow-scrolling: touch; }
   .room .asker { margin: 0 12px calc(env(safe-area-inset-bottom) + 12px); }
+  .view-email { margin-top: 10px; height: 36px; padding: 0 14px; border-radius: 18px; border: .6px solid var(--hair); background: rgba(255,255,255,.05); color: var(--gold); font-size: 14px; }
+  .mailhead { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 14px 0 10px; font-size: 14px; }
+  .mailhead dt { color: var(--dim); font: 10px/1.6 var(--mono); letter-spacing: 1.2px; text-transform: uppercase; }
+  .mailhead dd { margin: 0; word-break: break-word; }
+  #mailFrame { width: 100%; min-height: 60vh; border: 0; border-radius: 14px; background: #fff; }
+  .mailbar { display: flex; align-items: center; gap: 12px; padding: 12px 20px calc(env(safe-area-inset-bottom) + 14px); border-top: .5px solid var(--line); }
+  .mailbar .hint { flex: 1; margin: 0; }
+  .mailbar .pill[disabled] { opacity: .4; }
   .job { padding: 12px 14px; margin-bottom: 8px; border-radius: 16px; }
   .job .jt { font-size: 15px; margin: 0; }
   .job .jm { font: 500 9.5px/1.5 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); margin: 6px 0 0; }
@@ -346,6 +354,15 @@
       <div id="optPick" class="pick" hidden></div>
     </div>
   </div>
+  <div id="mail" class="room">
+    <header><h2>Email</h2><button id="mailClose" aria-label="Close">&#10005;</button></header>
+    <div class="body mailbody">
+      <dl id="mailHead" class="mailhead"></dl>
+      <p id="mailNote" class="hint"></p>
+      <iframe id="mailFrame" sandbox="allow-same-origin" referrerpolicy="no-referrer" title="The email as it will go out"></iframe>
+    </div>
+    <div class="mailbar"><p id="mailMsg" class="hint"></p><button id="mailSend" class="pill yes" disabled>&#8593; Send</button></div>
+  </div>
   <div id="screen" class="room">
     <header><h2 id="screenName"></h2><button id="screenClose" aria-label="Close">&#10005;</button></header>
     <p id="screenSub" class="lane mono"></p>
@@ -393,7 +410,7 @@ async function rpc(fn, args) {
     headers: { apikey: CONFIG.publishableKey, 'content-type': 'application/json' },
     body: JSON.stringify({ p_token: TOKEN, ...args }),
   });
-  if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? 'unpaired' : `HTTP ${res.status}`);
+  if (!res.ok) { const err = new Error(res.status === 401 || res.status === 403 ? 'unpaired' : `HTTP ${res.status}`); try { err.detail = (await res.json()).message; } catch {} throw err; }
   const t = await res.text();
   return t ? JSON.parse(t) : null;
 }
@@ -425,7 +442,7 @@ function splitDraft(d) { const m = /^To (.+)\n\n([\s\S]*)$/.exec(d || ''); retur
 function bodyHtml(c) {
   if (c.kind === 'draft_email' && c.detail) {
     const d = splitDraft(c.detail);
-    return `<div class="well">${d.to ? `<p class="hint">To&nbsp;&nbsp;${esc(d.to)}</p>` : ''}<textarea class="edit" data-orig="${esc(d.body)}">${esc(d.body)}</textarea><p class="hint after">Edit freely · Yes sends your version</p></div>`;
+    return `<div class="well">${d.to ? `<p class="hint">To&nbsp;&nbsp;${esc(d.to)}</p>` : ''}<textarea class="edit" data-orig="${esc(d.body)}">${esc(d.body)}</textarea><p class="hint after">Edit freely · Yes saves your version as a draft</p>${/^(NAKH|KAY)/.test(c.vault || '') ? `<button type="button" class="view-email" data-id="${esc(c.id)}">View email and send</button>` : ''}</div>`;
   }
   return c.detail ? `<div class="well detail">${esc(c.detail)}</div>` : '';
 }
@@ -1056,6 +1073,44 @@ function renderScreen() {
   }
   body.scrollTop = top;
 }
+// View the email exactly as it will go out, then Send that exact version (op_app_preview / op_app_send).
+const mail = { id: null, hash: null, timer: null };
+function mailMsg(t) { $('mailMsg').textContent = t || ''; }
+function closeMail() { clearTimeout(mail.timer); mail.id = null; mail.hash = null; $('mail').classList.remove('show'); }
+async function loadMail() {
+  if (!mail.id) return;
+  clearTimeout(mail.timer);
+  const card = $('c-' + mail.id), ed = card && card.querySelector('.edit');
+  const edited = ed && ed.value !== ed.dataset.orig;
+  let p = null;
+  try { p = DEMO ? { html: '<p style="font-family:sans-serif">Demo email</p>', hash: 'demo', from: 'hussain@nakhcollective.com', to: 'Carly', cc: '', subject: 'January timetable', reply: true } : await rpc('op_app_preview', { p_id: mail.id }); }
+  catch { mailMsg("Couldn't load the email. Trying again."); mail.timer = setTimeout(loadMail, 4000); return; }
+  if (!mail.id) return;
+  if (!p) { $('mailSend').disabled = true; mailMsg('Preparing preview…'); mail.timer = setTimeout(loadMail, 4000); return; }
+  mail.hash = p.hash;
+  $('mailHead').innerHTML = [['From', p.from], ['To', p.to], ['Cc', p.cc], ['Subject', p.subject]].filter(([, v]) => v)
+    .map(([k, v]) => `<dt>${k}</dt><dd>${esc(Array.isArray(v) ? v.join(', ') : v)}</dd>`).join('');
+  $('mailNote').textContent = p.reply ? 'The earlier thread is quoted below it.' : '';
+  $('mailFrame').srcdoc = p.html || '';
+  $('mailSend').disabled = !!edited;
+  mailMsg(edited ? "You changed the text on the card. Tap Yes there to save your version as a draft, or undo your edits to send this one." : 'This is exactly what goes out.');
+}
+function showMail(id) { closeRoom(); mail.id = id; mail.hash = null; $('mailHead').innerHTML = ''; $('mailNote').textContent = ''; $('mailFrame').srcdoc = ''; $('mailSend').disabled = true; mailMsg('Loading…'); $('mail').classList.add('show'); loadMail(); }
+$('mailClose').addEventListener('click', closeMail);
+$('mailFrame').addEventListener('load', () => { try { const d = $('mailFrame').contentDocument; if (d && d.body) $('mailFrame').style.height = Math.max(d.documentElement.scrollHeight, 300) + 'px'; } catch {} });
+$('mailSend').addEventListener('click', async () => {
+  if (!mail.id || !mail.hash) return;
+  const id = mail.id; $('mailSend').disabled = true; mailMsg('Sending…');
+  if (DEMO) { closeMail(); toast('Sent'); return; }
+  try { await rpc('op_app_send', { p_id: id, p_hash: mail.hash }); OpLive.changed(); closeMail(); toast('Sent'); refresh(); }
+  catch (e) {
+    let m = 'Did not send. Try again.';
+    if (e && /changed/i.test(String(e.detail || e.message))) m = 'The email changed after you looked at it. Look again, then tap Send.';
+    mailMsg(m); if (/changed/.test(m)) { mail.hash = null; setTimeout(loadMail, 800); } else $('mailSend').disabled = false;
+  }
+});
+document.addEventListener('click', (e) => { const b = e.target.closest('.view-email'); if (b) { e.preventDefault(); e.stopPropagation(); showMail(b.dataset.id); } }, true);
+
 function showScreen(name) { if (!['brief', 'wrap', 'needs'].includes(name)) return; closeRoom(); openScreen = name; $('screen').classList.add('show'); $('screenBody').scrollTop = 0; renderScreen(); }
 function closeScreen() { openScreen = null; $('screen').classList.remove('show'); }
 $('screenClose').addEventListener('click', closeScreen);
