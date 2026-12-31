@@ -14,18 +14,21 @@ const CC_CSS = `
   #top .cc-chip.stop { border-color: rgba(239,138,128,.7); color: #ffc9c2; background: rgba(90,24,20,.6); }
   #top .cc-first { margin-left: auto; }
   #top .cc-first ~ a { margin-left: 6px; }
-  #cc-kpis { position: fixed; top: calc(env(safe-area-inset-top) + 58px); left: 50%; transform: translateX(-50%); z-index: 5; display: flex; gap: 8px; width: max-content; max-width: 96vw; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+  #cc-kpis { position: fixed; top: calc(env(safe-area-inset-top) + 58px); left: 50%; transform: translateX(-50%); z-index: 5; display: flex; gap: 0; width: max-content; max-width: 96vw; overflow-x: auto; scrollbar-width: none; padding: 0 6px; border-radius: 12px;
+    background: var(--cc-glass); border: 1px solid var(--cc-line); backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%); }
   #cc-kpis::-webkit-scrollbar { display: none; }
-  .cc-kpi { flex: none; min-width: 104px; padding: 8px 14px 9px; border-radius: 14px; background: var(--cc-glass); border: 1px solid var(--cc-line); backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%);
-    cursor: pointer; text-align: left; font-family: inherit; color: inherit; transition: border-color .2s, background .2s; }
-  .cc-kpi:hover { background: rgba(30,32,40,.7); }
-  .cc-kpi b { display: block; font: 650 22px -apple-system, "SF Pro Display", sans-serif; font-variant-numeric: tabular-nums; line-height: 1.1; }
-  .cc-kpi span { font-size: 10px; letter-spacing: 1.3px; text-transform: uppercase; color: var(--cc-dim); }
-  .cc-kpi.hot { border-color: rgba(239,138,128,.55); } .cc-kpi.hot b { color: #ffb4aa; }
+  /* one slim taskbar: number and label on a single line, thin dividers, no separate cards */
+  .cc-kpi { flex: none; display: flex; align-items: baseline; gap: 7px; padding: 7px 14px; background: none; border: 0; border-radius: 0; position: relative;
+    cursor: pointer; text-align: left; font-family: inherit; color: inherit; transition: background .2s; }
+  .cc-kpi + .cc-kpi::before { content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 1px; background: var(--cc-line); }
+  .cc-kpi:hover { background: rgba(255,255,255,.04); }
+  .cc-kpi b { display: inline; font: 650 16px -apple-system, "SF Pro Display", sans-serif; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .cc-kpi span { font-size: 10px; letter-spacing: 1.1px; white-space: nowrap; text-transform: uppercase; color: var(--cc-dim); }
+  .cc-kpi.hot b { color: #ffb4aa; }
   .cc-kpi.good b { color: #a9e8c4; }
   .cc-kpi.bump { animation: ccbump .6s ease; }
   @keyframes ccbump { 40% { transform: scale(1.06); border-color: var(--cc-gold); } }
-  .cc-rail { position: fixed; top: calc(env(safe-area-inset-top) + 128px); bottom: calc(env(safe-area-inset-bottom) + 150px); width: min(340px, 27vw); z-index: 5; display: flex; flex-direction: column;
+  .cc-rail { position: fixed; top: calc(env(safe-area-inset-top) + 104px); bottom: calc(env(safe-area-inset-bottom) + 150px); width: min(340px, 27vw); z-index: 5; display: flex; flex-direction: column;
     border-radius: 18px; background: var(--cc-glass); border: 1px solid var(--cc-line); backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%); box-shadow: 0 12px 40px rgba(0,0,0,.35);
     transition: transform .35s ease, opacity .35s ease; }
   #cc-needs { left: 16px; } #cc-today { right: 16px; }
@@ -35,14 +38,21 @@ const CC_CSS = `
   .cc-rail header em { font-style: normal; font-size: 12px; color: var(--cc-dim); margin-left: auto; }
   .cc-rail header button { border: 0; background: rgba(255,255,255,.07); color: #ccc; width: 24px; height: 24px; border-radius: 50%; cursor: pointer; font-size: 12px; }
   .cc-list { overflow-y: auto; padding: 6px 10px 10px; scrollbar-width: thin; flex: 1; }
-  .cc-card { padding: 10px 10px 9px; margin: 6px 0; border-radius: 12px; background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.05); transition: opacity .3s, transform .3s; }
+  .cc-card { padding: 8px 8px; margin: 0; border-radius: 8px; background: none; border: 1px solid transparent; border-bottom-color: var(--cc-line); cursor: pointer; transition: opacity .3s, transform .3s, background .2s; }
+  /* slim rows: who and the ask on two short lines; the reason, buttons and Arc link open on hover or tap */
+  .cc-card:hover, .cc-card.open { background: rgba(255,255,255,.04); }
+  #cc-needs { bottom: auto; max-height: calc(100vh - 254px); } body.tv #cc-needs { max-height: calc(100vh - 238px); }   /* fits its rows, scrolls when long */
+  .cc-card p, .cc-card .cc-acts, .cc-card .cc-open { display: none; }
+  .cc-card:hover p, .cc-card.open p, .cc-card:focus-within p { display: -webkit-box; }
+  .cc-card:hover .cc-acts, .cc-card.open .cc-acts, .cc-card:focus-within .cc-acts { display: flex; }
+  .cc-card:hover .cc-open, .cc-card.open .cc-open, .cc-card:focus-within .cc-open { display: inline-block; }
   .cc-card.gone { opacity: 0; transform: translateX(-20px); }
-  .cc-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--cc-dim); margin-bottom: 4px; }
+  .cc-meta { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--cc-dim); margin-bottom: 2px; }
   .cc-meta i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
-  .cc-meta .v { margin-left: auto; font-size: 9.5px; letter-spacing: 1.2px; text-transform: uppercase; padding: 2px 6px; border-radius: 6px; background: rgba(255,255,255,.07); color: #cfcdc7; }
-  .cc-card h4 { margin: 0; font-size: 13.5px; font-weight: 600; line-height: 1.3; }
-  .cc-card p { margin: 4px 0 0; font-size: 12px; color: #b9b6af; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .cc-acts { display: flex; gap: 5px; margin-top: 8px; }
+  .cc-meta .v { margin-left: auto; font-size: 9px; letter-spacing: 1.2px; text-transform: uppercase; color: #9d9a93; }
+  .cc-card h4 { margin: 0; font-size: 13px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .cc-card.open h4, .cc-card:hover h4 { white-space: normal; }
+  .cc-card p { margin: 4px 0 0; font-size: 12px; color: #b9b6af; line-height: 1.35; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .cc-acts { gap: 5px; margin-top: 8px; }
   .cc-acts button { flex: 1; font: 600 11.5px -apple-system, sans-serif; padding: 6px 0; border-radius: 9px; cursor: pointer; border: 1px solid rgba(255,255,255,.09); background: rgba(255,255,255,.06); color: #e6e3dc; }
   .cc-acts button:hover { background: rgba(255,255,255,.13); }
   .cc-acts button.yes { background: rgba(127,209,163,.2); border-color: rgba(127,209,163,.45); color: #d4f5e2; }
@@ -57,8 +67,8 @@ const CC_CSS = `
   .cc-job .d.late { color: #ffb4aa; }
   .cc-ev { padding: 6px 4px; font-size: 12px; color: #d8d5ce; border-bottom: 1px solid rgba(255,255,255,.04); }
   .cc-ev b { font-weight: 600; } .cc-ev small { color: var(--cc-dim); margin-left: 4px; }
-  .cc-open { display: inline-block; margin-top: 7px; font-size: 11.5px; color: #cbbf9f; text-decoration: none; } .cc-open:hover { color: var(--cc-gold); text-decoration: underline; }
-  .cc-card.flash { border-color: var(--cc-gold); box-shadow: 0 0 0 2px rgba(216,180,106,.35); }
+  .cc-open { margin-top: 7px; font-size: 11.5px; color: #cbbf9f; text-decoration: none; } .cc-open:hover { color: var(--cc-gold); text-decoration: underline; }
+  .cc-card.flash { border-color: var(--cc-gold); border-radius: 8px; box-shadow: 0 0 0 2px rgba(216,180,106,.35); }
   .cc-empty { color: var(--cc-dim); font-size: 12.5px; padding: 14px 6px; text-align: center; }
   #cc-ask { display: flex; gap: 6px; align-items: center; }
   #cc-ask input { flex: 1; min-width: 160px; font: 14px -apple-system, sans-serif; color: #f1efe9; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 9px 12px; outline: none; }
@@ -83,13 +93,13 @@ const CC_CSS = `
   #top button.on { background: rgba(216,180,106,.22); border-color: rgba(216,180,106,.55); color: #f4e3bd; }
   body.tv #dock { width: min(820px, 90vw); transition: opacity .4s; } body.tv:not(.cc-moved) #dock:not(:focus-within):not(:has(.mic.rec)) { opacity: 0; pointer-events: none; }
   body.tv { cursor: none; } body.tv.cc-moved { cursor: default; }
-  body.tv #cc-kpis { top: calc(env(safe-area-inset-top) + 66px); } body.tv .cc-kpi { min-width: 128px; padding: 10px 18px 11px; } body.tv .cc-kpi b { font-size: 30px; } body.tv .cc-kpi span { font-size: 11.5px; }
+  body.tv #cc-kpis { top: calc(env(safe-area-inset-top) + 66px); } body.tv .cc-kpi { padding: 9px 18px; } body.tv .cc-kpi b { font-size: 20px; } body.tv .cc-kpi span { font-size: 11px; }
   body.tv #top .cc-clock b { font-size: 30px; } body.tv #top h1 { font-size: 22px; }
-  body.tv .cc-rail { top: calc(env(safe-area-inset-top) + 150px); bottom: calc(env(safe-area-inset-bottom) + 120px); width: min(400px, 26vw); }
-  body.tv .cc-card h4 { font-size: 15px; } body.tv .cc-card p, body.tv .cc-job, body.tv .cc-ev { font-size: 14px; }
+  body.tv .cc-rail { top: calc(env(safe-area-inset-top) + 118px); bottom: calc(env(safe-area-inset-bottom) + 120px); width: min(400px, 26vw); }
+  body.tv .cc-card h4 { font-size: 14.5px; } body.tv .cc-card { padding: 10px 8px; } body.tv .cc-card p, body.tv .cc-job, body.tv .cc-ev { font-size: 14px; }
   body.tv #dock .row:not(:first-child) { display: none; } body.tv #cc-sugg { display: none !important; }
   @media (max-width: 900px) { .cc-rail { display: none; } #top .cc-clock { display: none; } }
-  @media (max-width: 520px) { #cc-kpis { top: calc(env(safe-area-inset-top) + 84px); } .cc-kpi { min-width: 86px; padding: 6px 10px; } .cc-kpi b { font-size: 18px; } #cc-ask select { display: none; } }
+  @media (max-width: 520px) { #cc-kpis { top: calc(env(safe-area-inset-top) + 84px); } .cc-kpi { padding: 6px 10px; } .cc-kpi b { font-size: 14px; } #cc-ask select { display: none; } }
 `;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -223,7 +233,9 @@ export function createCC({ rpc, demo, colors, names, onAgent, dock, changed = ()
     try { await rpc('op_app_answer', { p_id: id, p_answer: a, p_note: null, p_body: null }); changed(); toast(a === 'yes' ? 'Approved' : a === 'no' ? 'Declined' : a === 'later' ? 'Snoozed' : 'Arc will decide'); }
     catch { answered.delete(id); render(); toast('Did not go through. Try again.'); }
   }
-  needs.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b) return; const c = b.closest('.cc-card'); answer(c.dataset.id, b.dataset.a, c); });
+  var openCard = null;
+  needs.addEventListener('click', (e) => { const card = e.target.closest('.cc-card'); if (card && !e.target.closest('[data-a], a')) { const on = !card.classList.contains('open'); needs.querySelectorAll('.cc-card.open').forEach((x) => x.classList.remove('open')); card.classList.toggle('open', on); openCard = on ? card.dataset.id : null; return; }
+    const b = e.target.closest('[data-a]'); if (!b) return; const c = b.closest('.cc-card'); answer(c.dataset.id, b.dataset.a, c); });
   today.addEventListener('click', (e) => { const j = e.target.closest('[data-agent]'); if (j) onAgent(j.dataset.agent); });
 
   function kpiClick(k) {
@@ -258,7 +270,7 @@ export function createCC({ rpc, demo, colors, names, onAgent, dock, changed = ()
     const nl = needs.querySelector('.cc-list');
     const nKey = cards.map((c) => c.id).join();
     if (last.needs !== nKey) { last.needs = nKey;
-      nl.innerHTML = cards.length ? cards.slice(0, 40).map((c) => `<div class="cc-card" data-id="${esc(c.id)}">
+      nl.innerHTML = cards.length ? cards.slice(0, 40).map((c) => `<div class="cc-card${c.id === openCard ? ' open' : ''}" data-id="${esc(c.id)}">
           <div class="cc-meta"><i style="background:${col(c.agent)}"></i>${esc(who(c.agent))} · ${esc(KIND[c.kind] || c.kind || 'Card')} · ${ago(c.created_at)}${c.vault ? `<span class="v">${esc(c.vault)}</span>` : ''}</div>
           <h4>${esc(c.title)}</h4>${c.why ? `<p>${esc(c.why)}</p>` : ''}
           <div class="cc-acts"><button class="yes" data-a="yes">Yes</button><button data-a="later">Later</button><button data-a="decide">You decide</button><button class="no" data-a="no">No</button></div><a class="cc-open" href="./#card=${encodeURIComponent(c.id)}">Open in Arc to edit or add a note</a></div>`).join('')
@@ -288,7 +300,7 @@ export function createCC({ rpc, demo, colors, names, onAgent, dock, changed = ()
   }
 
   // a link in from Arc (#card=id): open Needs you and bring that card up
-  function showCard(id) { setRail(needs, true); const tryIt = (n) => { const el = needs.querySelector(`.cc-card[data-id="${CSS.escape(id)}"]`);
+  function showCard(id) { setRail(needs, true); const tryIt = (n) => { const el = needs.querySelector(`.cc-card[data-id="${CSS.escape(id)}"]`); if (el) { openCard = id; el.classList.add('open'); }
     if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 4000); } else if (n) setTimeout(() => tryIt(n - 1), 700); }; tryIt(8); }
   return { update(d) { data = d; render(); }, toast, showCard };
 }
