@@ -3299,10 +3299,13 @@ function camPeople() {
     // labels: room names and dog names only when you're near enough to read them
     if (now > labAt) { labAt = now + 150; const cp = camera.position;
       const cand = cp.y < 3.4 ? zoneOf(cp.x, cp.z) : 'open'; if (cand !== zoneCand) { zoneCand = cand; zoneSince = now; } if (now - zoneSince > 450) zoneCur = zoneCand; const myZone = zoneCur;
-      for (const p of Object.values(people)) { const pz = zoneOf(p.model.position.x, p.model.position.z); const hide = p.away || (myZone.startsWith('office:') && pz !== myZone); const op = hide ? '0' : ''; if (p.el.style.opacity !== op) p.el.style.opacity = op; }
+      // close ups (the camera within ~8 m of what it looks at): only the people near the subject keep their tags,
+      // so names from across the office don't float over the shot
+      const ct = controls.target, close = cp.distanceTo(ct) < 8, far = (q, r) => close && Math.hypot(q.x - ct.x, q.z - ct.z) > r;
+      for (const p of Object.values(people)) { const pz = zoneOf(p.model.position.x, p.model.position.z); const hide = p.away || (myZone.startsWith('office:') && pz !== myZone) || far(p.model.position, 6); const op = hide ? '0' : ''; if (p.el.style.opacity !== op) p.el.style.opacity = op; }
       if (HQ) { if (!skyView && scene.background && scene.background.isTexture) skyView = scene.background; if (skyView) scene.background = cp.y > 9 ? skyDusk : skyView; }
-      for (const d of dogs) { const dd = cp.distanceTo(d.g.position); d.tagFar = d.tagFar ? dd > 16 : dd > 19; const far = d.tagFar || (myZone.startsWith('office:') && zoneOf(d.g.position.x, d.g.position.z) !== myZone); const op = far ? '0' : ''; if (d.tag.element.style.opacity !== op) d.tag.element.style.opacity = op; }
-      for (const o of scene.children) if (o.isCSS2DObject && o.element.classList.contains('room')) { o.getWorldPosition(tmpV); const dd = tmpV.distanceTo(cp); const hide = dd > 38 || dd < 1.5; o.element.style.opacity = hide ? '0' : String(Math.min(1, (38 - dd) / 10)); }
+      for (const d of dogs) { const dd = cp.distanceTo(d.g.position); d.tagFar = d.tagFar ? dd > 16 : dd > 19; const gone = d.tagFar || far(d.g.position, 5) || (myZone.startsWith('office:') && zoneOf(d.g.position.x, d.g.position.z) !== myZone); const op = gone ? '0' : ''; if (d.tag.element.style.opacity !== op) d.tag.element.style.opacity = op; }
+      for (const o of scene.children) if (o.isCSS2DObject && o.element.classList.contains('room')) { o.getWorldPosition(tmpV); const dd = tmpV.distanceTo(cp); const hide = dd > 38 || dd < 1.5 || far(tmpV, 9); o.element.style.opacity = hide ? '0' : String(Math.min(1, (38 - dd) / 10)); }
     }
     // adaptive resolution: under ~45 fps step the pixel ratio down, over ~57 for a while step it back up
     if (!SHOT) { frames++; if (now - fpsT > 2000) { const fps = frames * 1000 / (now - fpsT); frames = 0; fpsT = now;
@@ -3344,11 +3347,32 @@ function camPeople() {
   }
   VIEWS.forEach(([k, label], i) => { const b = document.createElement('button'); b.dataset.k = k; b.innerHTML = `${label}${i < 9 ? ` <kbd>${i + 1}</kbd>` : ''}`; b.onclick = () => goView(k); vEl.appendChild(b); });
   // agents: fly over to them and keep them in view while they move about
+  // is there nothing solid between the subject and a camera spot? (people, dogs, glass and see-through things don't count)
+  const _cv = new THREE.Raycaster();
+  function clearView(from, to, id) {
+    const d = to.clone().sub(from), len = d.length(); _cv.set(from, d.normalize()); _cv.far = len; _cv.camera = camera;
+    let hits; try { hits = _cv.intersectObjects(scene.children, true); } catch { return true; }
+    for (const h of hits) {
+      const o = h.object, m = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (!o.visible || o.isSprite || o.isPoints || o.isLine || o.isSkinnedMesh || o.userData.agent) continue;
+      if (m && (m.transparent && m.opacity < 0.6 || m.depthWrite === false)) continue;
+      if (h.distance < 0.25) continue;
+      return false;
+    }
+    return true;
+  }
   async function goAgent(id) {
     const p = people[id]; if (!p) return;
     controls.autoRotate = false; mark('a:' + id); following = null; flying = true;
     const q = p.model.position, f = p.model.rotation.y;
-    const tgt = new THREE.Vector3(q.x, 1.0, q.z), pos = new THREE.Vector3(q.x + Math.sin(f) * 3.2 + Math.cos(f) * 1.4, 2.4, q.z + Math.cos(f) * 3.2 - Math.sin(f) * 1.4);
+    // at a desk the monitor faces them, so film over the shoulder; anywhere else from the front
+    const desk = p.sitting || (p.anchor && p.anchor.kind === 'desk') || (p.state === 'working' && p.goal === 'desk'), k = desk ? -2.3 : 3.2, sd = desk ? 1.5 : 1.4;
+    const tgt = new THREE.Vector3(q.x + (desk ? Math.sin(f) * 0.35 : 0), desk ? 0.95 : 1.0, q.z + (desk ? Math.cos(f) * 0.35 : 0));
+    // try a few angles and take the first with a clear line to them (offices have walls right behind the chair)
+    const at = (fw, side, y) => new THREE.Vector3(q.x + Math.sin(f) * fw + Math.cos(f) * side, y, q.z + Math.cos(f) * fw - Math.sin(f) * side);
+    const tries = desk ? [at(k, sd, 2.25), at(k, -sd, 2.25), at(-0.6, 2.4, 2.1), at(-0.6, -2.4, 2.1), at(1.4, 2.6, 2.3), at(1.4, -2.6, 2.3), at(-1.0, 1.0, 3.6)]
+                       : [at(k, sd, 2.4), at(k, -sd, 2.4), at(-k, sd, 2.4), at(sd, k, 2.4), at(sd, -k, 2.4), at(1.5, 1.0, 3.8)];
+    const pos = tries.find((c) => clearView(tgt, c, id)) || tries[tries.length - 1];
     await fly(pos, tgt, 1200, 0); flying = false; following = id;
   }
   function agentButtons() {

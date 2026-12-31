@@ -209,6 +209,20 @@
   .ask-label .mono { font-size: 9.5px; display: block; margin-top: 4px; }
   .ask { display: none; gap: 8px; margin: 12px 0 0; align-items: flex-end; }
   .ask.show { display: flex; }
+  .opts { display: flex; gap: 6px; margin-top: 10px; overflow-x: auto; scrollbar-width: none; }
+  .opts::-webkit-scrollbar, .pick::-webkit-scrollbar { display: none; }
+  .opts button, .pick button { flex: none; height: 30px; padding: 0 12px; border-radius: 15px; border: .6px solid var(--hair); background: rgba(255,255,255,.05); color: var(--dim); font-size: 13px; white-space: nowrap; }
+  .opts button b { color: var(--ink, #f2efe8); font-weight: 600; }
+  .opts #optCheck.on { color: #000; background: var(--gold); border-color: transparent; }
+  .opts #optCheck.on::before { content: "\2713  "; }
+  .pick { display: flex; gap: 6px; margin-top: 8px; overflow-x: auto; scrollbar-width: none; align-items: center; }
+  .pick[hidden] { display: none; }
+  .pick button.on { color: #000; background: var(--gold); border-color: transparent; font-weight: 600; }
+  .pick input[type=date] { height: 30px; border-radius: 15px; border: .6px solid var(--hair); background: rgba(255,255,255,.05); color: inherit; padding: 0 10px; font: inherit; font-size: 13px; color-scheme: dark; }
+  .req .to { font: 600 9.5px/1.2 var(--mono); letter-spacing: 1.2px; text-transform: uppercase; margin: 0 0 6px; }
+  .req .acts { display: flex; gap: 8px; margin-top: 10px; }
+  .req .acts button { height: 34px; padding: 0 16px; border-radius: 17px; border: .6px solid var(--hair); background: rgba(255,255,255,.05); color: inherit; font-size: 14px; }
+  .req .acts .go { background: var(--yes, #7fd1a3); color: #000; border-color: transparent; font-weight: 600; }
   .req { padding: 14px 16px; margin-bottom: 10px; border-radius: 20px; }
   .req .q { color: var(--dim); font-size: 14px; margin: 0 0 8px; }
   .req .a { white-space: pre-wrap; font-size: 15px; margin: 0; border-left: 1.5px solid rgba(201,169,110,.6); padding-left: 10px; }
@@ -327,7 +341,9 @@
         <button type="button" class="kbd" aria-label="Type"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2.75" y="6" width="18.5" height="12" rx="2.5"/><path d="M6.5 9.5h.01M10 9.5h.01M13.5 9.5h.01M17 9.5h.01M6.5 12.5h.01M17 12.5h.01M10 12.5h4M8 15h8"/></svg></button>
       </div>
       <div class="voice"><p class="mono vl">Listening</p><p class="vt"></p><div class="vb"><button type="button" class="send">&#8593; Send</button><button type="button" class="redo">&#8634; Redo</button></div></div>
-      <form id="askForm" class="ask"><textarea id="askText" rows="1" placeholder="Tell Arc" enterkeyhint="send"></textarea><button type="submit" aria-label="Send">&#8593;</button></form>
+      <form id="askForm" class="ask"><textarea id="askText" rows="1" placeholder="What do you need?" enterkeyhint="send"></textarea><button type="submit" aria-label="Send">&#8593;</button></form>
+      <div class="opts"><button type="button" data-o="to">To <b id="optTo">Arc</b></button><button type="button" data-o="when"><b id="optWhen">Any time</b></button><button type="button" id="optCheck" class="on" aria-pressed="true">Check with me first</button></div>
+      <div id="optPick" class="pick" hidden></div>
     </div>
   </div>
   <div id="screen" class="room">
@@ -520,9 +536,15 @@ function render(data) {
 
   // Only what you just asked shows up top (working, or answered in the last 10 minutes). The rest lives in Arc's room.
   const fresh = (r) => r.status === 'new' || r.status === 'working' || Date.now() - new Date(r.updated_at || r.created_at).getTime() < 10 * 60e3;
-  $('requests').innerHTML = (data.requests || []).filter((r) => (!r.agent || r.agent === 'chief') && fresh(r)).slice(0, 1).map((r) => `
-    <div class="req glass"><p class="q">${esc(r.text)}</p>${r.status === 'new' || r.status === 'working'
-      ? '<p class="working">On it…</p>' : `<p class="a">${esc(r.reply || '')}</p>`}</div>`).join('');
+  const reqs = data.requests || [];
+  const waiting = (r) => r.text.includes(CHECK_FIRST) && r.status !== 'new' && r.status !== 'working' && r.reply && !WENT.has(r.id)
+    && !reqs.some((x) => x.text === GO + plainAsk(r.text) && (x.agent || 'chief') === (r.agent || 'chief'));
+  $('requests').innerHTML = reqs.filter((r) => waiting(r) || ((!r.agent || r.agent === 'chief' || r.text.includes(CHECK_FIRST) || r.text.startsWith(GO)) && fresh(r))).slice(0, 2).map((r) => {
+    const by = r.text.split('\n\n').find((p) => p.startsWith('By '));
+    return `<div class="req glass"><p class="to" style="color:${colorOf(r.agent || 'chief')}">To ${esc(toName(r.agent || 'chief'))}${by ? ' · ' + esc(by.replace(/\.$/, '')) : ''}</p>
+      <p class="q">${r.text.startsWith(GO) ? 'Go ahead' : esc(plainAsk(r.text))}</p>${r.status === 'new' || r.status === 'working'
+      ? '<p class="working">On it…</p>' : `<p class="a">${esc(r.reply || '')}</p>`}
+      ${waiting(r) ? `<div class="acts"><button class="go" data-id="${esc(r.id)}">&#10003; Go</button><button class="chg" data-id="${esc(r.id)}">Change</button></div>` : ''}</div>`; }).join('');
 
   $('activity').innerHTML = (data.activity || []).slice(0, 12).map((a) =>
     `<div class="row"><span class="t">${esc(a.title)}</span><span class="s">${esc(STATUS[a.status] || a.status)} · ${ago(a.at)}</span></div>`).join('')
@@ -581,7 +603,7 @@ function renderRoom(data, evRow) {
     <p class="jm">${j.status === 'waiting' ? `Waiting on ${esc(j.waiting_on || 'someone')}` : j.status === 'open' ? 'Open' : j.status === 'done' ? 'Done' : 'Dropped'}${j.due ? ' · due ' + esc(new Date(j.due + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })) : ''}${j.source ? ' · ' + esc(j.source) : ''}</p>
     ${lastStep(j.progress) ? `<p class="jp">${esc(lastStep(j.progress))}</p>` : ''}</div>`;
   const chat = (data.requests || []).filter((r) => (r.agent || 'chief') === a.id).slice().reverse();
-  const chatHtml = chat.map((r) => `<div class="msg you">${esc(r.text)}</div>${r.status === 'new' || r.status === 'working'
+  const chatHtml = chat.map((r) => `<div class="msg you">${r.text.startsWith(GO) ? 'Go ahead' : esc(plainAsk(r.text))}</div>${r.status === 'new' || r.status === 'working'
     ? `<div class="msg them working">${esc(a.name)} is on it…</div>` : `<div class="msg them">${esc(r.reply || '')}</div>`}`).join('');
   const mine = (data.events || []).filter((e) => e.agent === a.id).slice(0, 12);
   const body = $('roomBody');
@@ -742,10 +764,67 @@ function wireAsker(rootId, formId, textId, send) {
   });
   return voice;
 }
+// Telling Arc exactly what's needed: who it's for, by when, and whether to check back first (same as the native sheet).
+const ASK = { to: 'chief', when: 'none', date: '', check: localStorage.getItem('arc.ask.checkFirst') !== '0' };
+const CHECK_FIRST = "Check with me first: tell me what you'll do and wait for my go.", GO = 'Go ahead: ';
+const plainAsk = (t) => String(t || '').split('\n\n').filter((p) => !p.startsWith('By ') && p !== CHECK_FIRST).join('\n\n');
+const longDay = (d) => d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+function byLine() {
+  if (ASK.when === 'today') return 'By end of today.';
+  if (ASK.when === 'tomorrow') return 'By tomorrow, ' + longDay(new Date(Date.now() + 864e5)) + '.';
+  if (ASK.when === 'week') return 'By the end of this week.';
+  if (ASK.when === 'date' && ASK.date) return 'By ' + longDay(new Date(ASK.date + 'T12:00')) + '.';
+  return null;
+}
+const toName = (id) => id === 'chief' ? 'Arc' : (((state && state.crew) || []).find((a) => a.id === id) || {}).name || id;
+function renderOpts() {
+  $('optTo').textContent = toName(ASK.to);
+  $('optWhen').textContent = { none: 'Any time', today: 'Today', tomorrow: 'Tomorrow', week: 'This week' }[ASK.when]
+    || (ASK.date ? new Date(ASK.date + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'Pick a day');
+  $('optCheck').classList.toggle('on', ASK.check); $('optCheck').setAttribute('aria-pressed', ASK.check);
+}
+function openPick(kind) {
+  const pk = $('optPick');
+  if (!pk.hidden && pk.dataset.k === kind) { pk.hidden = true; return; }
+  pk.dataset.k = kind; pk.hidden = false;
+  const chip = (v, label, on) => `<button type="button" data-v="${esc(v)}" class="${on ? 'on' : ''}">${esc(label)}</button>`;
+  pk.innerHTML = kind === 'to'
+    ? chip('chief', 'Arc decides', ASK.to === 'chief') + ((state && state.crew) || []).filter((a) => a.id !== 'chief').map((a) => chip(a.id, a.name, ASK.to === a.id)).join('')
+    : [['none', 'Any time'], ['today', 'Today'], ['tomorrow', 'Tomorrow'], ['week', 'This week']].map(([v, l]) => chip(v, l, ASK.when === v)).join('')
+      + `<input type="date" min="${new Date().toISOString().slice(0, 10)}" value="${esc(ASK.date)}" aria-label="Pick a day">`;
+}
+document.querySelector('#dockAsk .opts').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'optCheck') { ASK.check = !ASK.check; localStorage.setItem('arc.ask.checkFirst', ASK.check ? '1' : '0'); renderOpts(); return; }
+  openPick(b.dataset.o);
+});
+$('optPick').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-v]'); if (!b) return;
+  if ($('optPick').dataset.k === 'to') ASK.to = b.dataset.v; else { ASK.when = b.dataset.v; ASK.date = ''; }
+  $('optPick').hidden = true; renderOpts();
+});
+$('optPick').addEventListener('change', (e) => { if (e.target.type === 'date' && e.target.value) { ASK.when = 'date'; ASK.date = e.target.value; $('optPick').hidden = true; renderOpts(); } });
+renderOpts();
+
+async function askAgent(text, agent) {
+  if (DEMO) { toast('Sent'); return true; }
+  try { await rpc('op_app_ask', { p_text: text, p_agent: agent }); OpLive.changed(); refresh(); setTimeout(refresh, 5000); return true; }
+  catch { toast('Did not send. Try again.'); return false; }
+}
 const dockVoice = wireAsker('dockAsk', 'askForm', 'askText', async (text, undo) => {
-  if (DEMO) { toast('Sent'); return; }
-  try { await rpc('op_app_ask', { p_text: text }); OpLive.changed(); toast('Sent'); refresh(); setTimeout(refresh, 5000); }
-  catch { if (undo) undo(); toast('Did not send. Try again.'); }
+  const parts = [text.trim()], b = byLine(); if (b) parts.push(b); if (ASK.check) parts.push(CHECK_FIRST);
+  const who = toName(ASK.to), check = ASK.check;
+  if (await askAgent(parts.join('\n\n'), ASK.to)) { toast(check ? `Sent to ${who}. They'll check with you first.` : `Sent to ${who}`); ASK.when = 'none'; ASK.date = ''; renderOpts(); }
+  else if (undo) undo();
+});
+// Go or Change on a plan that came back.
+const WENT = new Set();
+$('requests').addEventListener('click', async (e) => {
+  const b = e.target.closest('.acts button'); if (!b) return;
+  const r = ((state && state.requests) || []).find((x) => x.id === b.dataset.id); if (!r) return;
+  const said = plainAsk(r.text), agent = r.agent || 'chief';
+  if (b.classList.contains('go')) { WENT.add(r.id); render(state); if (await askAgent(GO + said, agent)) toast('Go sent'); }
+  else { ASK.to = agent; ASK.check = true; renderOpts(); const ta = $('askText'); ta.value = said; $('askForm').classList.add('show'); ta.focus(); }
 });
 const roomVoice = wireAsker('roomAsk', 'roomForm', 'roomText', async (text, undo) => {
   if (!openAgent) return;
