@@ -42,7 +42,13 @@ const CC_CSS = `
   /* slim rows: who and the ask on two short lines; the reason, buttons and Arc link open on hover or tap */
   .cc-card:hover, .cc-card.open { background: rgba(255,255,255,.04); }
   #cc-needs { bottom: auto; max-height: calc(100vh - 254px); } body.tv #cc-needs { max-height: calc(100vh - 238px); }   /* fits its rows, scrolls when long */
-  .cc-card p, .cc-card .cc-acts, .cc-card .cc-open { display: none; }
+  .cc-card p, .cc-card .cc-acts, .cc-card .cc-open, .cc-card .cc-detail, .cc-card .cc-reasons, .cc-card .cc-askit { display: none; }
+  .cc-card.open .cc-detail, .cc-card:focus-within .cc-detail { display: block; } .cc-card.open .cc-reasons, .cc-card:focus-within .cc-reasons { display: block; }
+  .cc-card.open .cc-askit, .cc-card:focus-within .cc-askit, .cc-card:hover .cc-askit { display: inline-block; }
+  .cc-detail { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: rgba(0,0,0,.25); border: 1px solid var(--cc-line); font-size: 12px; line-height: 1.45; color: #dcd8cf; white-space: pre-wrap; max-height: 260px; overflow-y: auto; cursor: text; user-select: text; }
+  .cc-reasons { margin: 6px 0 0; padding-left: 16px; font-size: 11.5px; color: #b9b6af; line-height: 1.4; }
+  .cc-askit { margin: 8px 10px 0 0; font: 600 11.5px -apple-system, sans-serif; padding: 5px 10px; border-radius: 99px; cursor: pointer; border: 1px solid rgba(216,180,106,.45); background: rgba(216,180,106,.12); color: #f1dfb6; }
+  .cc-askit:hover { background: rgba(216,180,106,.22); }
   .cc-card:hover p, .cc-card.open p, .cc-card:focus-within p { display: -webkit-box; }
   .cc-card:hover .cc-acts, .cc-card.open .cc-acts, .cc-card:focus-within .cc-acts { display: flex; }
   .cc-card:hover .cc-open, .cc-card.open .cc-open, .cc-card:focus-within .cc-open { display: inline-block; }
@@ -234,7 +240,8 @@ export function createCC({ rpc, demo, colors, names, onAgent, dock, changed = ()
     catch { answered.delete(id); render(); toast('Did not go through. Try again.'); }
   }
   var openCard = null;
-  needs.addEventListener('click', (e) => { const card = e.target.closest('.cc-card'); if (card && !e.target.closest('[data-a], a')) { const on = !card.classList.contains('open'); needs.querySelectorAll('.cc-card.open').forEach((x) => x.classList.remove('open')); card.classList.toggle('open', on); openCard = on ? card.dataset.id : null; return; }
+  needs.addEventListener('click', (e) => { const card = e.target.closest('.cc-card'); const ak = e.target.closest('[data-ask]'); if (ak) { if ([...to.options].some((o) => o.value === ak.dataset.ask)) to.value = ak.dataset.ask; q.value = `About "${ak.dataset.title}": `; q.focus(); q.setSelectionRange(q.value.length, q.value.length); return; }
+    if (card && !e.target.closest('[data-a], a, .cc-detail')) { const on = !card.classList.contains('open'); needs.querySelectorAll('.cc-card.open').forEach((x) => x.classList.remove('open')); card.classList.toggle('open', on); openCard = on ? card.dataset.id : null; return; }
     const b = e.target.closest('[data-a]'); if (!b) return; const c = b.closest('.cc-card'); answer(c.dataset.id, b.dataset.a, c); });
   today.addEventListener('click', (e) => { const j = e.target.closest('[data-agent]'); if (j) onAgent(j.dataset.agent); });
 
@@ -272,8 +279,8 @@ export function createCC({ rpc, demo, colors, names, onAgent, dock, changed = ()
     if (last.needs !== nKey) { last.needs = nKey;
       nl.innerHTML = cards.length ? cards.slice(0, 40).map((c) => `<div class="cc-card${c.id === openCard ? ' open' : ''}" data-id="${esc(c.id)}">
           <div class="cc-meta"><i style="background:${col(c.agent)}"></i>${esc(who(c.agent))} · ${esc(KIND[c.kind] || c.kind || 'Card')} · ${ago(c.created_at)}${c.vault ? `<span class="v">${esc(c.vault)}</span>` : ''}</div>
-          <h4>${esc(c.title)}</h4>${c.why ? `<p>${esc(c.why)}</p>` : ''}
-          <div class="cc-acts"><button class="yes" data-a="yes">Yes</button><button data-a="later">Later</button><button data-a="decide">You decide</button><button class="no" data-a="no">No</button></div><a class="cc-open" href="./#card=${encodeURIComponent(c.id)}">Open in Arc to edit or add a note</a></div>`).join('')
+          <h4>${esc(c.title)}</h4>${c.why ? `<p>${esc(c.why)}</p>` : ''}${c.detail ? `<div class="cc-detail">${esc(c.detail)}</div>` : ''}${Array.isArray(c.reasons) && c.reasons.length ? `<ul class="cc-reasons">${c.reasons.slice(0, 5).map((r) => `<li>${esc(typeof r === 'string' ? r : r.text || r.reason || '')}</li>`).join('')}</ul>` : ''}
+          <div class="cc-acts"><button class="yes" data-a="yes">Yes</button><button data-a="later">Later</button><button data-a="decide">You decide</button><button class="no" data-a="no">No</button></div><button class="cc-askit" data-ask="${esc(c.agent || '')}" data-title="${esc(c.title)}">Ask ${esc(who(c.agent))} about this</button><a class="cc-open" href="./#card=${encodeURIComponent(c.id)}">Open in Arc to edit or add a note</a></div>`).join('')
         + (cards.length > 40 ? `<div class="cc-empty">${cards.length - 40} more in Arc</div>` : '')
         : '<div class="cc-empty">Nothing needs you. Nice.</div>'; }
 

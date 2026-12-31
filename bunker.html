@@ -26,6 +26,13 @@
   .tag .t { margin-top: 4px; font: 12px -apple-system, sans-serif; color: #1a1408; padding: 4px 9px; border-radius: 10px; display: inline-block; max-width: 220px;
     overflow: hidden; text-overflow: ellipsis; }
   .tag.dog .n { background: rgba(40,30,20,.7); font-weight: 500; font-size: 11px; }
+  .tag .t.tuck { visibility: hidden; }
+  /* opening: the office sits dark, the lights come on room by room, then the panels ease in */
+  #intro { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 4; pointer-events: none; transition: opacity .7s ease; }
+  body.intro #cc-kpis, body.intro .cc-rail, body.intro #dock, body.intro #top, body.intro #cc-clock, body.intro .cc-clock { opacity: 0 !important; translate: 0 -10px; }
+  #cc-kpis, .cc-rail, #dock, #top { transition-property: opacity, translate, transform; transition-duration: .6s; transition-timing-function: ease; }
+  .orb { position: fixed; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%; z-index: 6; pointer-events: none; will-change: transform, opacity; }   /* an activity bubble that would sit on top of another one waits its turn */
+  .tag .n { box-shadow: 0 2px 10px rgba(0,0,0,.35); } .tag .t { box-shadow: 0 2px 10px rgba(0,0,0,.3); font-weight: 500; }
   .tag, .room { transition: opacity .45s ease; }
   /* inside the Arc app on a phone, Arc's floating bubble does the asking and talking, so the Bunker's own bar steps aside */
   @media (max-width: 519px) { body.in-arc #dock { display: none; } }
@@ -78,7 +85,7 @@
 <div id="feed"></div>
 <div id="dock"><div class="row" id="views"></div><div class="row" id="agents"></div></div>
 <div id="panel"><button id="pclose" aria-label="Close">&#10005;</button><div id="pbody"></div><a id="parc" href="./">Open in Arc</a></div>
-<div id="load"><span>Bringing in the Crew…</span><i></i></div>
+<canvas id="intro"></canvas><div id="load"><span>Bringing in the Crew…</span><i></i></div>
 <div id="gate">Open Arc on this device once to pair it, then come back here.</div>
 <script type="module">
 import * as THREE from 'three';
@@ -113,7 +120,7 @@ const TOKEN = store.get('op_token');
 const STYLE = ['prairie', 'rams', 'fallingwater', 'stark', 'hq'].includes(hash.get('style')) ? hash.get('style') : 'hq';
 const HQ = STYLE === 'hq';
 const THEMES = {
-  hq: { bg: '#1a1d26', fog: [200, 400], exp: 1.0, hemi: ['#9fb4d9', '#3a2a20', 0.22], sun: ['#ffb27a', 2.6, [40, 11, 7]], key: ['#ffe2c0', 0.25],
+  hq: { bg: '#1a1d26', fog: [200, 400], exp: 1.0, hemi: ['#c9d4e6', '#4a3a2c', 0.4], sun: ['#ffb27a', 2.6, [40, 11, 7]], key: ['#ffe2c0', 0.5],
     lamp: 1.0, glow: 1.0, bloom: 0.32, holo: '#7fd6ff', core: '#e8fbff', mat: {} },
   stark: { bg: '#05060a', fog: [50, 110], exp: 1.0, hemi: ['#9fb4ff', '#1a1410', 0.35], sun: ['#cfd9ff', 0.9, [-16, 30, -20]], key: ['#ffe6c4', 0.8],
     lamp: 1, glow: 0.8, bloom: 0.34, holo: '#7fd6ff', core: '#d9f4ff', mat: {} },
@@ -238,6 +245,16 @@ function setFlat(on) {
   }
 }
 setInterval(frameFree, 500);
+// labels never stack: when two activity bubbles would overlap, the one with cards waiting (then the one nearer the
+// front) shows and the other tucks away until there's room. Name chips always show.
+setInterval(() => {
+  const ps = Object.values(people).filter((p) => p.el && p.el.style.opacity !== '0' && p.el.querySelector('.t').style.display !== 'none');
+  const items = ps.map((p) => { const t = p.el.querySelector('.t'); t.classList.remove('tuck'); const r = t.getBoundingClientRect(); const n = p.el.querySelector('.n').getBoundingClientRect();
+    return { t, r, n, hot: p.el.querySelector('.b').style.display !== 'none' }; }).filter((x) => x.r.width);
+  items.sort((a, b) => (b.hot - a.hot) || (b.r.top - a.r.top));
+  const kept = [], hit = (a, b) => a.left < b.right + 4 && a.right + 4 > b.left && a.top < b.bottom + 2 && a.bottom + 2 > b.top;
+  for (const x of items) { if (kept.some((k) => hit(x.r, k.r) || hit(x.r, k.n))) x.t.classList.add('tuck'); else kept.push(x); }
+}, 300);
 
 // ---------- light: night, warm-dim base, glowing accents ----------
 scene.background = new THREE.Color(T.bg);
@@ -385,6 +402,38 @@ const CREW = {
 const NAMES = { chief: 'Six', mail: 'Echo', money: 'Mira', nakh: 'Doc', growth: 'Valk', kay: 'Ace', ssk: 'Ela', properties: 'Castle', home: 'Rook', coach: 'Buck', systems: 'Doki', guardian: 'Warden' };
 const OLD_NAMES = { arc: 'chief', hermes: 'mail', mint: 'money', dean: 'nakh', reach: 'growth', stark: 'kay', sage: 'ssk', ridge: 'properties', alfred: 'home', caddie: 'coach', volt: 'systems', ward: 'guardian' };
 const OFFICES = [];
+// ---------- the opening: lights on ----------
+const INTRO = !hash.has('nointro') && !hash.has('card') && !hash.has('follow') && !hash.has('shot');
+const introC = document.getElementById('intro');
+if (INTRO) { document.body.classList.add('intro'); const g = introC.getContext('2d'); introC.width = innerWidth; introC.height = innerHeight; g.fillStyle = '#07080b'; g.fillRect(0, 0, innerWidth, innerHeight); }
+else introC.remove();
+let introRan = false;
+let introWait = 0, introPos = null;
+function lightsOn() {
+  if (!INTRO || introRan) return;
+  // wait for the camera to settle (the TV view glides into place), so each light lands on its room
+  const pos = camera.position.clone(); if (introPos && pos.distanceTo(introPos) > 0.01 && introWait++ < 20) { introPos = pos; return setTimeout(lightsOn, 150); }
+  if (!introPos) { introPos = pos; return setTimeout(lightsOn, 150); }
+  introRan = true;
+  const dpr = Math.min(2, devicePixelRatio || 1), Wp = innerWidth, Hp = innerHeight; introC.width = Wp * dpr; introC.height = Hp * dpr; const g = introC.getContext('2d'); g.scale(dpr, dpr);
+  const scr = (x, z) => { const v = new THREE.Vector3(x, 0.4, z).project(camera); return [(v.x + 1) / 2 * Wp, (1 - v.y) / 2 * Hp]; };
+  // the offices first, back row then front, left to right; then the Reactor; then everything
+  const rooms = OFFICES.slice().sort((a, b) => (a.z - b.z) || (a.x - b.x)).map((o, i) => { const [x, y] = scr(o.x, o.z), [x2] = scr(o.x + o.w / 2 + 0.6, o.z); return { x, y, r: Math.max(40, Math.abs(x2 - x) * 1.5), at: 250 + i * 110 }; });
+  { const [x, y] = scr(0, 0), [x2] = scr(9.5, 0); rooms.push({ x, y, r: Math.abs(x2 - x) * 1.25, at: 250 + rooms.length * 110 + 150 }); }
+  const end = rooms[rooms.length - 1].at + 700, t0 = performance.now();
+  const step = () => {
+    const t = performance.now() - t0; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, Wp, Hp); g.fillStyle = '#07080b'; g.fillRect(0, 0, Wp, Hp);
+    g.globalCompositeOperation = 'destination-out';
+    for (const r of rooms) { const k = Math.min(1, Math.max(0, (t - r.at) / 600)); if (!k) continue; const e = 1 - Math.pow(1 - k, 3), rad = r.r * (0.4 + 0.6 * e);
+      const gr = g.createRadialGradient(r.x, r.y, 0, r.x, r.y, rad); gr.addColorStop(0, `rgba(0,0,0,${e})`); gr.addColorStop(0.65, `rgba(0,0,0,${0.85 * e})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(r.x, r.y, rad, 0, Math.PI * 2); g.fill(); }
+    if (t < end) requestAnimationFrame(step);
+    else { introC.style.opacity = '0'; setTimeout(() => document.body.classList.remove('intro'), 250); setTimeout(() => introC.remove(), 900); }
+  };
+  requestAnimationFrame(step);
+}
+// never leave anyone in the dark: if the Crew are slow, the lights still come on
+if (INTRO) setTimeout(() => lightsOn(), 9000);
 const backRow = ['money', 'nakh', 'kay', 'growth', 'properties', 'ssk'];
 const frontRow = ['mail', 'systems', 'home', 'coach', 'guardian'];
 const OW = 5.2, OD = 5.6;
@@ -675,6 +724,7 @@ if (HQ_FREEZE && !location.hash.includes("nofreeze")) {
     const topOf = (o) => { let t = o; while (t.parent && t.parent !== scene) t = t.parent; return t; }; const busy = new Set(keep.map(topOf));
     for (const [o] of B) { if (keep.includes(o)) continue; bb.setFromObject(o); bb.getSize(sz); if (Math.max(sz.x, sz.y, sz.z) < 0.3 && busy.has(topOf(o))) keep.push(o); }
     for (const p of Object.values(people)) keep.push(p.model); for (const d of dogs) keep.push(d.g);
+    scene.traverse((o) => { if (o.userData.cutaway) keep.push(o); });   // the overview hides these, so they can't be baked in
     const r = HQ_FREEZE(keep); if (window.__B) window.__B.frozen3 = r;
   }, 21000);
 }
@@ -2853,6 +2903,20 @@ function ago(iso) { const s = (Date.now() - new Date(iso)) / 1000; return s < 90
 const seenHandoffs = new Set();
 // debug: working agents not in their office ~20 s after they started working
 window.__officeCheck = () => { const now = performance.now(), bad = []; for (const p of Object.values(people)) { if (p.state !== 'working' || !p.workSince || now - p.workSince < 20000) continue; const [dx, dz] = deskSpot(p.id); const d = Math.hypot(p.model.position.x - dx, p.model.position.z - dz); if (d > 1.6) bad.push(p.id + ':' + d.toFixed(1)); } return bad; };
+// the work moving through the office: a finished job glides from the person up to Done today, a new card from the
+// person into Needs you, so the room and the panels read as one thing
+function flight(p, target, color) {
+  if (!target || document.hidden || !p.model) return; const r = target.getBoundingClientRect(); if (!r.width) return;
+  const v = p.model.position.clone(); v.y += 1.9; v.project(camera); if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) return;
+  const x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight, tx = r.left + r.width / 2, ty = r.top + r.height / 2;
+  const cx = (x + tx) / 2, cy = Math.min(y, ty) - Math.min(160, Math.hypot(tx - x, ty - y) * 0.3);
+  const o = document.createElement('div'); o.className = 'orb'; o.style.background = color; o.style.boxShadow = `0 0 12px 3px ${color}`; document.body.appendChild(o);
+  const k = []; for (let i = 0; i <= 16; i++) { const t = i / 16, u = 1 - t; const px = u * u * x + 2 * u * t * cx + t * t * tx, py = u * u * y + 2 * u * t * cy + t * t * ty;
+    k.push({ transform: `translate(${px}px, ${py}px) scale(${i === 0 ? 0.4 : i === 16 ? 0.5 : 1})`, opacity: i === 0 ? 0 : 1 }); }
+  o.animate(k, { duration: 1500, easing: 'cubic-bezier(.45,0,.25,1)' }).onfinish = () => { o.remove();
+    target.animate([{ boxShadow: `0 0 0 0 ${color}` }, { boxShadow: '0 0 0 10px rgba(0,0,0,0)' }], { duration: 700, easing: 'ease-out' }); };
+}
+const kpiEl = (re) => [...document.querySelectorAll('.cc-kpi')].find((b) => re.test(b.textContent));
 function applyData() {
   if (data) CC.update(data);   // the panels don't wait for the 3D crew to load
   if (!data || !base) return;
@@ -2868,6 +2932,10 @@ function applyData() {
     const p = people[a.id] || (people[a.id] = (base.human ? makeHuman : makePerson)(a.id, a.name));
     const was = p.state;
     p.state = a.state === 'working' ? 'working' : 'idle';
+    { const col = (CREW[a.id] && CREW[a.id].color) || '#d8b46a', nr = document.getElementById('cc-needs');
+      if (p.seen && was === 'working' && p.state === 'idle') flight(p, kpiEl(/done today/i), col);
+      if (p.lastCards !== undefined && (a.open_cards || 0) > p.lastCards) flight(p, nr && !nr.classList.contains('shut') ? nr.querySelector('header') : kpiEl(/needs you/i), col);
+      p.lastCards = a.open_cards || 0; p.seen = true; }
     const b = p.el.querySelector('.b'); b.style.display = a.open_cards ? 'inline-block' : 'none'; b.textContent = a.open_cards || '';
     const t = p.el.querySelector('.t');
     if (p.state === 'working') { t.style.display = 'inline-block'; t.textContent = (a.doing || 'Working').replace(/\s+/g, ' '); } else t.style.display = 'none';
@@ -3197,7 +3265,7 @@ function linkIn() {
 }
 addEventListener('hashchange', linkIn);
 function crewReady() { if (hash.has('debug')) window.__D = { camera, controls, people, base, renderer, scene };   // #debug: poke at the scene from the console
-  linkIn(); testHooks(); $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700); applyData(); try { camPeople(); } catch (e) { console.warn(e); window.__show && window.__show('CAM ' + e.stack); } }
+  linkIn(); testHooks(); setTimeout(lightsOn, 400); $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700); applyData(); try { camPeople(); } catch (e) { console.warn(e); window.__show && window.__show('CAM ' + e.stack); } }
 function loadXbot() {
   new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('assets/Xbot.glb', (gltf) => { base = gltf; crewReady(); },
     undefined, () => { $('load').textContent = 'Could not load the Crew. Check the connection.'; });
@@ -3316,7 +3384,7 @@ function camPeople() {
   const blobTex = DOG_BLOB;
   const blobFor = (r) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.rotation.x = -Math.PI / 2; m.position.y = 0.012; m.renderOrder = 1; return m; };
   const roomEls = [...document.querySelectorAll('.room')];
-  const fadeList = []; let fadeScan = 0, skyView = null; const skyDusk = new THREE.Color('#17151a');
+  const fadeList = []; let fadeScan = 0, skyView = null, cutaway = null; const skyDusk = new THREE.Color('#17151a');
   let zoneCand = 'open', zoneSince = 0, zoneCur = 'open';
   let first = true, labAt = 0, shadowAt = 0, fpsT = 0, frames = 0, good = 0, dpr = renderer.getPixelRatio();
   const _hq = hqUpdate; const tmpV = new THREE.Vector3();
@@ -3337,6 +3405,8 @@ function camPeople() {
       const ct = controls.target, close = cp.distanceTo(ct) < 8, far = (q, r) => close && Math.hypot(q.x - ct.x, q.z - ct.z) > r;
       for (const p of Object.values(people)) { const pz = zoneOf(p.model.position.x, p.model.position.z); const hide = p.away || (myZone.startsWith('office:') && pz !== myZone) || far(p.model.position, 6); const op = hide ? '0' : ''; if (p.el.style.opacity !== op) p.el.style.opacity = op; }
       if (HQ) { if (!skyView && scene.background && scene.background.isTexture) skyView = scene.background; if (skyView) scene.background = cp.y > 9 ? skyDusk : skyView; }
+      // seen from high up the atrium drum is a cutaway, like a dollhouse with the roof off
+      if (HQ) { if (!cutaway) { cutaway = []; scene.traverse((o) => { if (o.userData.cutaway) cutaway.push(o); }); } const show = cp.y < 9; if (cutaway.length && cutaway[0].visible !== show) for (const o of cutaway) o.visible = show; }
       for (const d of dogs) { const dd = cp.distanceTo(d.g.position); d.tagFar = d.tagFar ? dd > 16 : dd > 19; const gone = d.tagFar || far(d.g.position, 5) || (myZone.startsWith('office:') && zoneOf(d.g.position.x, d.g.position.z) !== myZone); const op = gone ? '0' : ''; if (d.tag.element.style.opacity !== op) d.tag.element.style.opacity = op; }
       for (const o of scene.children) if (o.isCSS2DObject && o.element.classList.contains('room')) { o.getWorldPosition(tmpV); const dd = tmpV.distanceTo(cp); const hide = flat.on ? false : dd > 38 || dd < 1.5 || far(tmpV, 9); o.element.style.opacity = hide ? '0' : flat.on ? '1' : String(Math.min(1, (38 - dd) / 10)); }
     }
@@ -3487,10 +3557,10 @@ if (hash.has('demo')) {
   const D0 = new Date(), dd = (n) => { const d = new Date(D0); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const at = (m) => new Date(Date.now() - m * 60e3).toISOString();
   const CARDS = [
-    { id: 'c1', agent: 'money', kind: 'propose_folder_fix', vault: 'NAKH', title: 'File 3 Staples receipts under December supplies', why: 'Matched to the card statement, amounts agree.', created_at: at(12), status: 'awaiting' },
-    { id: 'c2', agent: 'nakh', kind: 'draft_email', vault: 'NAKH', title: 'Reply to a January intake lead', why: 'Asked about start dates and the registration fee.', created_at: at(40), status: 'awaiting' },
-    { id: 'c3', agent: 'kay', kind: 'project_gate', vault: 'KAY', title: 'Start the KAY files move?', why: 'Copy tool is ready; nothing gets removed.', created_at: at(95), status: 'awaiting' },
-    { id: 'c4', agent: 'home', kind: 'add_reminder', vault: 'Family', title: 'Remind you Friday: car registrations', why: 'They expired end of November.', created_at: at(180), status: 'awaiting' },
+    { id: 'c1', agent: 'money', kind: 'propose_folder_fix', vault: 'NAKH', title: 'File 3 Staples receipts under December supplies', why: 'Matched to the card statement, amounts agree.', detail: 'Staples, Dec 4: $42.18 (printer paper)\nStaples, Dec 11: $18.97 (binders)\nStaples, Dec 19: $63.40 (toner)\n\nAll three on the NAKH Amex statement, same amounts. Filing to Receipts › FY2027 › December › Supplies.', reasons: ['Amounts match the statement to the cent', 'Same vendor rule as last year'], created_at: at(12), status: 'awaiting' },
+    { id: 'c2', agent: 'nakh', kind: 'draft_email', vault: 'NAKH', title: 'Reply to a January intake lead', why: 'Asked about start dates and the registration fee.', detail: 'From: Priya S. (website form, Dec 29, 9:14 pm)\n\"Hi, I\'m interested in the massage therapy program. When does the January class start, and is the registration fee refundable if I can\'t make it?\"\n\nDoc\'s draft reply:\nHi Priya,\nThanks for reaching out. The January cohort starts Monday, January 12. The $500 registration fee holds your seat and comes off your tuition. If you need to withdraw before the start date, we can talk through your options.\nWould you like to book a quick call this week?\nRegistrar, NAKH Institute\n\nDoc isn\'t sure about: the refund wording. Check it before saying yes.', reasons: ['Lead came in through the website form', 'Start date and fee taken from the program settings'], created_at: at(40), status: 'awaiting' },
+    { id: 'c3', agent: 'kay', kind: 'project_gate', vault: 'KAY', title: 'Start the KAY files move?', why: 'Copy tool is ready; nothing gets removed.', detail: 'Copies 1,284 files from the old OneDrive folder into KAY\'s own OneDrive, keeping the folder layout. The originals stay where they are until you say otherwise.', created_at: at(95), status: 'awaiting' },
+    { id: 'c4', agent: 'home', kind: 'add_reminder', vault: 'Family', title: 'Remind you Friday: car registrations', why: 'They expired end of November.', detail: 'Both cars: registrations ran out Nov 30. A reminder Friday at 9 am, with the registry link.', created_at: at(180), status: 'awaiting' },
   ];
   const JOBS = [
     { id: 'j1', agent: 'money', title: 'Mortgage switch offer: decision before it ends', status: 'waiting', waiting_on: 'Hussain', due: dd(-1) },

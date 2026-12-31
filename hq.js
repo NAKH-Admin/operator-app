@@ -56,7 +56,7 @@ export function buildHQ(C) {
   const S = (name, rx, ry, o) => skin(new THREE.MeshStandardMaterial(), name, rx, ry, o);
   // Palette: dark oiled walnut, warm limestone, board-formed concrete, aged brass, bronze. Tints keep the photo
   // textures in that range so nothing reads salmon or orange under the warm dusk light.
-  skin(mat.floor, 'dark_wooden_planks', 30, 20, { tint: '#b0a090', sat: 0.7, rough: 0.85, env: 0.5 });
+  skin(mat.floor, 'dark_wooden_planks', 30, 20, { tint: '#ecd0aa', sat: 0.7, rough: 0.85, env: 0.5 });
   skin(mat.atrium, 'large_floor_tiles_02', 7, 7, { tint: '#e2dbd0', rough: 0.8, sat: 0.5 });
   skin(mat.carpet, 'velour_velvet', 4, 4, { tint: '#6f675f', sat: 0.15 });
   skin(mat.panel, 'black_walnut_veneer_01', 3, 1.6, { tint: '#6a5546', sat: 0.7, rough: 0.85, env: 0.3 });
@@ -121,13 +121,13 @@ export function buildHQ(C) {
   for (const z of [-11, -3, 5, 13]) { const u = new THREE.SpotLight('#ffd2a0', HI ? 22 : 12, 9, 1.1, 0.9, 1.4); u.visible = false; u.position.set(XW + 0.5, 3.6, z); u.target.position.set(W / 2 - 3, TALL, z); scene.add(u, u.target); }
   { const f = new THREE.Mesh(new THREE.PlaneGeometry(D, TALL - T2), stone(D / 2.2, 1)); f.position.set(XW, (T2 + TALL) / 2, 0); f.rotation.y = Math.PI / 2; scene.add(f); }
   // the atrium: a drum of walnut rising to a round skylight, a blue light line at its rim
-  { const drum = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 3.1, 96, 1, true), S('black_walnut_veneer_01', 30, 2.2, { tint: '#4a392c', sat: 0.7, rough: 0.85, env: 0.2, ns: 1.4 })); drum.material.side = THREE.BackSide; drum.position.set(0, T2 + 1.55, 0); scene.add(drum);
-    const sky = new THREE.Mesh(new THREE.CircleGeometry(8, 96), new THREE.MeshBasicMaterial({ color: '#9fb2cf' })); sky.rotation.x = Math.PI / 2; sky.position.y = T2 + 3.1; scene.add(sky);
-    for (let i = 0; i < 12; i++) { const b = new THREE.Mesh(new THREE.PlaneGeometry(16, 0.22), walnut(14, 0.2)); b.rotation.x = Math.PI / 2; b.rotation.order = 'YXZ'; b.rotation.y = i / 12 * Math.PI; b.position.y = T2 + 3.05; scene.add(b); }
+  { const drum = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 3.1, 96, 1, true), S('black_walnut_veneer_01', 30, 2.2, { tint: '#4a392c', sat: 0.7, rough: 0.85, env: 0.2, ns: 1.4 })); drum.material.side = THREE.BackSide; drum.position.set(0, T2 + 1.55, 0); drum.userData.cutaway = true; scene.add(drum);
+    const sky = new THREE.Mesh(new THREE.CircleGeometry(8, 96), new THREE.MeshBasicMaterial({ color: '#9fb2cf' })); sky.rotation.x = Math.PI / 2; sky.position.y = T2 + 3.1; sky.userData.cutaway = true; scene.add(sky);
+    for (let i = 0; i < 12; i++) { const b = new THREE.Mesh(new THREE.PlaneGeometry(16, 0.22), walnut(14, 0.2)); b.rotation.x = Math.PI / 2; b.rotation.order = 'YXZ'; b.rotation.y = i / 12 * Math.PI; b.position.y = T2 + 3.05; b.userData.cutaway = true; scene.add(b); }
     const rim = new THREE.Mesh(new THREE.TorusGeometry(7.95, 0.025, 6, 160), new THREE.MeshBasicMaterial({ color: new THREE.Color('#7fd6ff').multiplyScalar(1.5) })); rim.rotation.x = Math.PI / 2; rim.position.y = T2 + 0.02; scene.add(rim); }
   // Johnson Wax "lily pad" columns around the atrium
   for (let i = 0; i < 8; i++) { const a = (i + 0.5) / 8 * Math.PI * 2, x = Math.cos(a) * 8.4, z = Math.sin(a) * 8.4;
-    cyl(0.11, T2 - 0.1, colConcrete, x, (T2 - 0.1) / 2, z, scene, 32, 0.24); cyl(0.95, 0.1, padConcrete, x, T2 - 0.08, z, scene, 48, 0.9); cyl(0.3, 0.35, colConcrete, x, T2 - 0.3, z, scene, 32, 0.12);
+    cyl(0.11, T2 - 0.1, colConcrete, x, (T2 - 0.1) / 2, z, scene, 32, 0.24); for (const c of [cyl(0.95, 0.1, padConcrete, x, T2 - 0.08, z, scene, 48, 0.9), cyl(0.3, 0.35, colConcrete, x, T2 - 0.3, z, scene, 32, 0.12)]) if (c) c.userData.cutaway = true;
     box(0.4, 0.02, 0.4, brass, x, 0.01, z, scene, false);
     const up = new THREE.SpotLight('#ffcf9a', HI ? 10 : 6, 7, 0.9, 0.8, 1.6); up.visible = false; up.position.set(x, 0.3, z); up.target.position.set(x, T2, z); scene.add(up, up.target); }
   // brass ring inlaid where the stone atrium meets the walnut floor
@@ -291,7 +291,7 @@ export function buildHQ(C) {
       box(o.w, 0.03, 0.46, mat.marble, o.x, 0.965, bz - 0.15, scene, false);
       box(o.w, 0.025, 0.02, brass, o.x, 0.06, bz - 0.37, scene, false);
       const frost = FROST ||= new THREE.MeshStandardMaterial({ color: '#cfc7ba', roughness: 0.6, metalness: 0, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false });
-      const fg = new THREE.Mesh(new THREE.PlaneGeometry(o.w, 3.2 - 0.98), frost); fg.position.set(o.x, 0.98 + (3.2 - 0.98) / 2, bz + 0.05); scene.add(fg);
+      const fg = new THREE.Mesh(new THREE.PlaneGeometry(o.w, 3.2 - 0.98), frost); fg.position.set(o.x, 0.98 + (3.2 - 0.98) / 2, bz + 0.05); fg.userData.cutaway = true; scene.add(fg);
       for (let k = 0; k <= 4; k++) box(0.04, 3.2 - 0.98, 0.05, darkBronze, o.x - o.w / 2 + k * o.w / 4, 0.98 + (3.2 - 0.98) / 2, bz + 0.05, scene, false);
       box(2.95, 1.6, 0.03, walnut(2.6, 1.4), o.x, 1.9, bz + 0.025);
       box(2.75, 0.02, 0.03, brass, o.x, 1.16, bz - 0.01, scene, false);
@@ -552,7 +552,7 @@ export function buildHQ(C) {
       const k = [m.type, m.color?.getHexString(), m.emissive?.getHexString(), m.emissiveIntensity, m.roughness, m.metalness, m.side, m.vertexColors, t(m.map), t(m.normalMap), t(m.roughnessMap), t(m.emissiveMap), m.customProgramCacheKey ? m.customProgramCacheKey() : '', m.envMapIntensity, m.clearcoat, m.transmission].join('|');
       mkey.set(m, k); if (!canon.has(k)) canon.set(k, m); return k; };
     const groups = new Map(); let n0 = 0;
-    const blocked = (o) => { let fur = false; for (let p = o; p && p !== scene; p = p.parent) { if (!p.visible || keep.has(p) || p.userData.live || p.userData.agent) return true; if (p.userData.furniture) fur = true; } return onlyFurniture && !fur; };
+    const blocked = (o) => { let fur = false; for (let p = o; p && p !== scene; p = p.parent) { if (!p.visible || keep.has(p) || p.userData.live || p.userData.agent || p.userData.cutaway) return true; if (p.userData.furniture) fur = true; } return onlyFurniture && !fur; };
     scene.traverse((o) => {
       if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || o.children.length || Array.isArray(o.material)) return;
       const m = o.material; if (m.transparent || m.isShaderMaterial || m.isMeshBasicMaterial && m.blending !== THREE.NormalBlending) return;
