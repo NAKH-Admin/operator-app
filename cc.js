@@ -86,6 +86,19 @@ const CC_CSS = `
   #dock #cc-ask .send { background: var(--cc-gold); color: #0a0a0c; border-color: var(--cc-gold); font-weight: 650; }
   @keyframes ccpulse { 50% { box-shadow: 0 0 0 6px rgba(239,138,128,.15); } }
   #cc-sugg button { color: #cbbf9f !important; }
+  #cc-mail { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; background: rgba(6,7,10,.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  #cc-mail.show { display: flex; }
+  #cc-mail .box { width: min(760px, 94vw); height: min(86vh, 900px); display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; background: #111318; border: 1px solid var(--cc-line); box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+  #cc-mail .hd { padding: 16px 20px 12px; border-bottom: 1px solid var(--cc-line); font: 13px -apple-system, sans-serif; color: #cfcdc7; }
+  #cc-mail .hd div { display: flex; gap: 10px; padding: 2px 0; } #cc-mail .hd b { width: 58px; flex: none; color: var(--cc-dim); font-weight: 500; }
+  #cc-mail .hd .subj { color: #f4f1ea; font-weight: 600; } #cc-mail .note { margin-top: 6px; font-size: 12px; color: var(--cc-dim); }
+  #cc-mail iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+  #cc-mail .wait { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--cc-dim); font: 14px -apple-system, sans-serif; }
+  #cc-mail .err { padding: 10px 20px; color: #ffc9c2; background: rgba(90,24,20,.45); font: 13px -apple-system, sans-serif; display: none; }
+  #cc-mail .ft { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 16px; border-top: 1px solid var(--cc-line); }
+  #cc-mail .ft button { font: 600 13px -apple-system, sans-serif; padding: 9px 18px; border-radius: 99px; border: 1px solid #2a2a33; background: transparent; color: #cfcdc7; cursor: pointer; }
+  #cc-mail .ft .go { background: var(--cc-gold); border-color: var(--cc-gold); color: #16120e; } #cc-mail .ft .go:disabled { opacity: .4; cursor: default; }
+  .cc-card .cc-view { margin-top: 8px; font: 600 12px -apple-system, sans-serif; color: var(--cc-gold); background: none; border: 1px solid rgba(216,180,106,.4); border-radius: 99px; padding: 6px 12px; cursor: pointer; }
   #cc-reply { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 160px); z-index: 6; width: min(680px, 92vw); display: none;
     padding: 12px 16px; border-radius: 16px; background: rgba(14,16,22,.78); border: 1px solid rgba(216,180,106,.35); backdrop-filter: blur(16px); font-size: 14px; line-height: 1.45; box-shadow: 0 12px 40px rgba(0,0,0,.45); }
   #cc-reply.show { display: block; }
@@ -232,6 +245,44 @@ export function createCC({ rpc, demo, colors, names, onAgent, dock, changed = ()
   addEventListener('pointermove', () => { document.body.classList.add('cc-moved'); clearTimeout(moveT); moveT = setTimeout(() => document.body.classList.remove('cc-moved'), 3000); });
   { let v = null; try { v = localStorage.getItem('cc.tv'); } catch {} if (location.hash.includes('tv') || v === '1') setTimeout(() => setTV(true), 1500); }
 
+  // ---------- View email and Send: the exact email he looked at is the one that goes (op_app_preview / op_app_send) ----------
+  // Previews exist only for NAKH, KAY and KAY/Samson draft cards. The email shows in a sandboxed frame (no scripts).
+  // Send passes the preview's hash; if the email changed since, the Crew refuses and we show the new one.
+  const canSend = (c) => c.kind === 'draft_email' && (demo || /nakh|kay|samson/i.test(c.vault || ''));
+  const mail = document.createElement('div'); mail.id = 'cc-mail';
+  mail.innerHTML = `<div class="box"><div class="hd"></div><div class="err"></div><div class="wait">Preparing preview</div><iframe sandbox title="Email preview"></iframe>
+    <div class="ft"><button class="x">Close</button><button class="go" disabled>Send</button></div></div>`;
+  document.body.appendChild(mail);
+  const mHd = mail.querySelector('.hd'), mErr = mail.querySelector('.err'), mWait = mail.querySelector('.wait'), mFrame = mail.querySelector('iframe'), mGo = mail.querySelector('.go');
+  let mId = null, mHash = null, mTimer = 0, mBusy = false;
+  const DEMO_MAIL = { html: '<div style="font:15px Georgia,serif;padding:24px;color:#222">Hi Priya,<br><br>Thanks for reaching out. The January cohort starts Monday, January 12.<br><br>Registrar, NAKH Institute</div>', hash: 'demo', from: 'registrar@nakhinstitute.com', to: 'priya@example.com', cc: '', subject: 'Re: January intake', reply: true };   // sample only
+  function closeMail() { mail.classList.remove('show'); clearTimeout(mTimer); mId = mHash = null; mFrame.srcdoc = ''; }
+  async function loadMail() {
+    if (!mId) return; const id = mId;
+    let p = null; try { p = demo ? DEMO_MAIL : await rpc('op_app_preview', { p_id: id }); } catch { p = null; }
+    if (id !== mId) return;
+    if (!p || !p.html) { mWait.style.display = ''; mFrame.style.display = 'none'; mGo.disabled = true; mHash = null; mTimer = setTimeout(loadMail, 4000); return; }
+    mHash = p.hash; mWait.style.display = 'none'; mFrame.style.display = ''; mFrame.srcdoc = p.html; mGo.disabled = false;
+    const row = (k, v) => v ? `<div><b>${k}</b><span${k === 'Subject' ? ' class="subj"' : ''}>${esc(Array.isArray(v) ? v.join(', ') : v)}</span></div>` : '';
+    mHd.innerHTML = row('From', p.from) + row('To', p.to) + row('Cc', p.cc) + row('Subject', p.subject) + (p.reply ? '<div class="note">The earlier thread is quoted below.</div>' : '');
+  }
+  function openMail(id) { closeMail(); mId = id; mErr.style.display = 'none'; mHd.innerHTML = ''; mail.classList.add('show'); loadMail(); }
+  mail.querySelector('.x').onclick = closeMail;
+  mail.addEventListener('click', (e) => { if (e.target === mail) closeMail(); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && mail.classList.contains('show')) closeMail(); });
+  mGo.onclick = async () => {
+    if (!mId || !mHash || mBusy) return; mBusy = true; mGo.disabled = true; mGo.textContent = 'Sending';
+    const id = mId, hash = mHash;
+    try {
+      if (!demo) await rpc('op_app_send', { p_id: id, p_hash: hash });
+      answered.add(id); closeMail(); render(); changed(); toast('Sent');
+    } catch (e) {
+      const m = String(e?.message || e || '');
+      mErr.textContent = /changed/i.test(m) ? 'The email changed after you looked at it. Look again, then tap Send.' : 'Did not send. Try again.'; mErr.style.display = 'block';
+      if (/changed/i.test(m)) { mGo.disabled = true; loadMail(); } else mGo.disabled = false;
+    } finally { mBusy = false; mGo.textContent = 'Send'; }
+  };
+
   // ---------- answering cards ----------
   async function answer(id, a, el) {
     answered.add(id); el?.classList.add('gone'); setTimeout(render, 320);
@@ -241,6 +292,7 @@ export function createCC({ rpc, demo, colors, names, onAgent, dock, changed = ()
   }
   var openCard = null;
   needs.addEventListener('click', (e) => { const card = e.target.closest('.cc-card'); const ak = e.target.closest('[data-ask]'); if (ak) { if ([...to.options].some((o) => o.value === ak.dataset.ask)) to.value = ak.dataset.ask; q.value = `About "${ak.dataset.title}": `; q.focus(); q.setSelectionRange(q.value.length, q.value.length); return; }
+    const vw = e.target.closest('[data-view]'); if (vw) { openMail(vw.closest('.cc-card').dataset.id); return; }
     if (card && !e.target.closest('[data-a], a, .cc-detail')) { const on = !card.classList.contains('open'); needs.querySelectorAll('.cc-card.open').forEach((x) => x.classList.remove('open')); card.classList.toggle('open', on); openCard = on ? card.dataset.id : null; return; }
     const b = e.target.closest('[data-a]'); if (!b) return; const c = b.closest('.cc-card'); answer(c.dataset.id, b.dataset.a, c); });
   today.addEventListener('click', (e) => { const j = e.target.closest('[data-agent]'); if (j) onAgent(j.dataset.agent); });
@@ -280,6 +332,7 @@ export function createCC({ rpc, demo, colors, names, onAgent, dock, changed = ()
       nl.innerHTML = cards.length ? cards.slice(0, 40).map((c) => `<div class="cc-card${c.id === openCard ? ' open' : ''}" data-id="${esc(c.id)}">
           <div class="cc-meta"><i style="background:${col(c.agent)}"></i>${esc(who(c.agent))} · ${esc(KIND[c.kind] || c.kind || 'Card')} · ${ago(c.created_at)}${c.vault ? `<span class="v">${esc(c.vault)}</span>` : ''}</div>
           <h4>${esc(c.title)}</h4>${c.why ? `<p>${esc(c.why)}</p>` : ''}${c.detail ? `<div class="cc-detail">${esc(c.detail)}</div>` : ''}${Array.isArray(c.reasons) && c.reasons.length ? `<ul class="cc-reasons">${c.reasons.slice(0, 5).map((r) => `<li>${esc(typeof r === 'string' ? r : r.text || r.reason || '')}</li>`).join('')}</ul>` : ''}
+          ${canSend(c) ? `<button class="cc-view" data-view="1">View email</button>` : ''}
           <div class="cc-acts"><button class="yes" data-a="yes">Yes</button><button data-a="later">Later</button><button data-a="decide">You decide</button><button class="no" data-a="no">No</button></div><button class="cc-askit" data-ask="${esc(c.agent || '')}" data-title="${esc(c.title)}">Ask ${esc(who(c.agent))} about this</button><a class="cc-open" href="./#card=${encodeURIComponent(c.id)}">Open in Arc to edit or add a note</a></div>`).join('')
         + (cards.length > 40 ? `<div class="cc-empty">${cards.length - 40} more in Arc</div>` : '')
         : '<div class="cc-empty">Nothing needs you. Nice.</div>'; }

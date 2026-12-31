@@ -3225,7 +3225,7 @@ if (DOG_CAM) {
 let data = null, DOCK = null;
 async function rpc(fn, args) {
   const res = await fetch(`${CONFIG.supabaseUrl}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: CONFIG.publishableKey, 'content-type': 'application/json' }, body: JSON.stringify({ p_token: TOKEN, ...args }) });
-  if (!res.ok) throw new Error('HTTP ' + res.status);
+  if (!res.ok) { let m = 'HTTP ' + res.status; try { const j = await res.json(); if (j?.message) m = j.message; } catch {} throw new Error(m); }   // keep the server's reason (e.g. the email changed)
   const t = await res.text(); return t ? JSON.parse(t) : null;
 }
 // the command center: stats, Needs you, Today, the command bar, TV mode (app/cc.js)
