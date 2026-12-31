@@ -119,6 +119,65 @@ const CC_CSS = `
   body.tv #dock .row:not(:first-child) { display: none; } body.tv #cc-sugg { display: none !important; }
   @media (max-width: 900px) { .cc-rail { display: none; } #top .cc-clock { display: none; } }
   @media (max-width: 520px) { #cc-kpis { top: calc(env(safe-area-inset-top) + 84px); } .cc-kpi { padding: 6px 10px; } .cc-kpi b { font-size: 14px; } #cc-ask select { display: none; } }
+  /* ---------- Mac look (Dec 31): a menu bar on top, widgets down the right, a dock at the bottom. One accent (gold), quiet greys ---------- */
+  #top { height: 30px; padding: env(safe-area-inset-top) 10px 0; gap: 2px; background: rgba(18,19,24,.55); border-bottom: 1px solid rgba(255,255,255,.07);
+    backdrop-filter: blur(24px) saturate(160%); -webkit-backdrop-filter: blur(24px) saturate(160%); pointer-events: auto; font-size: 13px; }
+  #top .dot { width: 7px; height: 7px; margin: 0 6px 0 4px; } #top .dot.on { box-shadow: none; }
+  #top h1 { font-size: 13px; font-weight: 700; letter-spacing: 0; margin-right: 10px; }
+  #top .s { font-size: 13px; color: rgba(255,255,255,.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  #top a, #top button, #top .cc-chip { margin-left: 0; font: 500 13px -apple-system, BlinkMacSystemFont, sans-serif; color: rgba(255,255,255,.86); background: none; border: 0; padding: 3px 9px; border-radius: 5px; white-space: nowrap; }
+  #top a:hover, #top button:hover { background: rgba(255,255,255,.12); }
+  #top button.on { background: rgba(255,255,255,.16); color: #fff; border: 0; }
+  #top .cc-first { margin-left: 0; } #top .cc-chip.live { color: #a9e8c4; } #top .cc-chip.stop { color: #fff; background: rgba(200,60,50,.75); }
+  #top .cc-clock { position: static; transform: none; pointer-events: none; padding: 0 6px 0 10px; font: 500 13px -apple-system, sans-serif; color: rgba(255,255,255,.86); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #cc-kpis { position: static; transform: none; margin-left: auto; padding: 0; background: none; border: 0; border-radius: 0; backdrop-filter: none; -webkit-backdrop-filter: none; max-width: none; overflow: visible; gap: 2px; }
+  .cc-kpi { padding: 3px 9px; border-radius: 5px; align-items: center; gap: 5px; }
+  .cc-kpi + .cc-kpi::before { display: none; } .cc-kpi:hover { background: rgba(255,255,255,.12); }
+  .cc-kpi b { font: 600 13px -apple-system, sans-serif; color: rgba(255,255,255,.92); }
+  .cc-kpi span { font-size: 13px; letter-spacing: 0; text-transform: none; color: rgba(255,255,255,.6); }
+  .cc-kpi.hot b { color: #ffb4aa; } .cc-kpi.good b { color: rgba(255,255,255,.92); }
+  .cc-kpi[data-k="open"], .cc-kpi[data-k="waiting"], .cc-kpi[data-k="working"], .cc-kpi[data-k="late"]:not(.hot) { display: none; }
+  #top .cc-sep { width: 1px; height: 14px; background: rgba(255,255,255,.14); margin: 0 6px; flex: none; }
+  /* widgets: Needs you over Today, one column on the right like Notification Center */
+  #cc-side { position: fixed; right: 10px; top: calc(env(safe-area-inset-top) + 40px); bottom: calc(env(safe-area-inset-bottom) + 96px); width: min(330px, 26vw); z-index: 5;
+    display: flex; flex-direction: column; gap: 10px; pointer-events: none; transition: opacity .6s ease, translate .6s ease; }
+  #cc-side .cc-rail { position: static; width: auto; max-height: none; pointer-events: auto; border-radius: 16px; background: rgba(22,23,29,.6); border: 1px solid rgba(255,255,255,.08);
+    box-shadow: 0 8px 30px rgba(0,0,0,.28); backdrop-filter: blur(28px) saturate(170%); -webkit-backdrop-filter: blur(28px) saturate(170%); transform: none; min-height: 0; }
+  #cc-side #cc-needs { flex: 0 1 auto; max-height: 52%; } #cc-side #cc-today { flex: 0 1 auto; }   /* widgets fit what they hold */
+  #cc-side .cc-rail.shut { display: none; }
+  .cc-rail header { padding: 11px 14px 6px; border-bottom: 0; }
+  .cc-rail header h2 { font-size: 12px; letter-spacing: 0; text-transform: none; font-weight: 600; color: rgba(255,255,255,.7); }
+  .cc-rail header em { font-size: 12px; }
+  .cc-rail header button { width: 18px; height: 18px; font-size: 9px; background: rgba(255,255,255,.08); opacity: 0; transition: opacity .2s; } .cc-rail:hover header button { opacity: 1; }
+  .cc-list { padding: 0 8px 8px; }
+  .cc-card { border-radius: 10px; border-bottom-color: transparent; padding: 7px 8px; } .cc-card + .cc-card { margin-top: 1px; }
+  .cc-card h4 { font-size: 13px; font-weight: 500; }
+  .cc-meta { font-size: 11px; } .cc-meta .v { font-size: 10px; letter-spacing: .4px; }
+  .cc-sec { font-size: 11px; letter-spacing: 0; text-transform: none; margin: 10px 6px 2px; font-weight: 600; }
+  .cc-job, .cc-ev { border-bottom: 0; padding: 6px 6px; border-radius: 8px; font-size: 12.5px; }
+  .cc-empty { font-size: 12px; padding: 4px 6px 8px; text-align: left; }
+  .cc-acts button { border-radius: 7px; } .cc-acts button.yes { background: rgba(216,180,106,.22); border-color: rgba(216,180,106,.45); color: #f4e3bd; }
+  /* the dock: ask the Crew and the crew; views and suggestions come up when you reach for it */
+  #dock { bottom: calc(env(safe-area-inset-bottom) + 10px); padding: 6px; border-radius: 20px; background: rgba(28,29,36,.42); border: 1px solid rgba(255,255,255,.12);
+    backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%); box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+  #dock .row + .row { border-top: 0; margin-top: 4px; padding-top: 0; }
+  #dock #views, #dock #cc-sugg { display: none; } #dock:hover #views, #dock:focus-within #views, #dock:focus-within #cc-sugg { display: flex; }
+  #dock button { background: none; border-color: transparent; border-radius: 10px; } #dock button:hover { background: rgba(255,255,255,.1); }
+  #dock button.on { background: rgba(255,255,255,.12); border-color: transparent; color: #fff; }
+  #cc-ask input { border-radius: 12px; background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.08); }
+  #cc-ask select { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.08); }
+  #cc-toast { top: calc(env(safe-area-inset-top) + 44px); }
+  /* in the room: no floor labels, slim name tags, activity pills only for someone waiting on you (the desk screens show the work) */
+  .room { display: none; }
+  .tag .n { font-size: 11px; font-weight: 500; padding: 2px 8px; background: rgba(18,19,24,.6); border-color: rgba(255,255,255,.06); box-shadow: none; }
+  .tag .t { display: none !important; }   /* the desk screens and the person card show what they are doing */
+  body.cc-hide #cc-side { display: none !important; }
+  body.intro #cc-side { opacity: 0 !important; translate: 0 -10px; }
+  body.tv #top { height: 38px; } body.tv #top, body.tv #top a, body.tv #top button, body.tv .cc-kpi b, body.tv .cc-kpi span, body.tv #top .cc-clock, body.tv #top .s, body.tv #top h1 { font-size: 16px; }
+  body.tv #cc-side { top: calc(env(safe-area-inset-top) + 50px); width: min(400px, 26vw); }
+  @media (max-width: 900px) { #cc-side { display: none; } #top .cc-clock { display: block; } }
+  @media (max-width: 700px) { #top .s, #top .cc-sep, #top a, #top #tour, .cc-kpi span { display: none; } }
+  @media (max-width: 520px) { #top { flex-wrap: nowrap; } .cc-kpi { padding: 3px 6px; } }
 `;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -136,26 +195,29 @@ export function createCC({ rpc, demo, colors, names, onAgent, dock, changed = ()
 
   // ---------- top bar: clock, mode, stop state, TV and HUD toggles ----------
   const top = $('top');
-  const clock = document.createElement('div'); clock.className = 'cc-clock'; clock.innerHTML = '<b></b><span></span>'; top.appendChild(clock);
+  const clock = document.createElement('div'); clock.className = 'cc-clock';
   const mode = document.createElement('span'); mode.className = 'cc-chip cc-first'; mode.style.display = 'none';
   const arc = top.querySelector('a'); top.insertBefore(mode, arc);
   const tvBtn = document.createElement('button'); tvBtn.textContent = 'TV'; tvBtn.title = 'TV mode (T)'; top.appendChild(tvBtn);
-  const hudBtn = document.createElement('button'); hudBtn.textContent = 'Hide panels'; hudBtn.title = 'Show or hide the panels (H)'; top.appendChild(hudBtn);
-  const tick = () => { const d = new Date(); clock.firstChild.textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    clock.lastChild.textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }); };
+  const hudBtn = document.createElement('button'); hudBtn.textContent = 'Panels'; hudBtn.className = 'on'; hudBtn.title = 'Show or hide the panels (H)'; top.appendChild(hudBtn);
+  top.appendChild(clock);
+  // like the Mac menu bar: "Thu Dec 31  1:05 AM"
+  const tick = () => { const d = new Date(); clock.textContent = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '') + '\u2002' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); };
   tick(); setInterval(tick, 5000);
 
   // ---------- stats strip ----------
-  const kp = document.createElement('div'); kp.id = 'cc-kpis'; document.body.appendChild(kp);
+  const kp = document.createElement('div'); kp.id = 'cc-kpis'; top.insertBefore(kp, mode);
+  const sep = document.createElement('i'); sep.className = 'cc-sep'; top.insertBefore(sep, mode);
   const KPIS = [['needs', 'Needs you'], ['late', 'Overdue'], ['today', 'Due today'], ['open', 'Open jobs'], ['waiting', 'Waiting on others'], ['done', 'Done today'], ['working', 'Working now']];
   const kEl = {}, kVal = {};
-  for (const [k, label] of KPIS) { const b = document.createElement('button'); b.className = 'cc-kpi'; b.innerHTML = `<b>·</b><span>${label}</span>`; b.onclick = () => kpiClick(k); kp.appendChild(b); kEl[k] = b; }
+  for (const [k, label] of KPIS) { const b = document.createElement('button'); b.className = 'cc-kpi'; b.dataset.k = k; b.innerHTML = `<b>·</b><span>${label}</span>`; b.onclick = () => kpiClick(k); kp.appendChild(b); kEl[k] = b; }
 
   // ---------- rails ----------
   const rail = (id, title) => { const r = document.createElement('section'); r.id = id; r.className = 'cc-rail';
     r.innerHTML = `<header><h2>${title}</h2><em></em><button aria-label="Close">&#10005;</button></header><div class="cc-list"></div>`;
     r.querySelector('button').onclick = () => setRail(r, false); document.body.appendChild(r); return r; };
   const needs = rail('cc-needs', 'Needs you'), today = rail('cc-today', 'Today');
+  const side = document.createElement('div'); side.id = 'cc-side'; side.append(needs, today); document.body.appendChild(side);
   const setRail = (r, on) => { r.classList.toggle('shut', !on); try { localStorage.setItem('cc.' + r.id, on ? '1' : '0'); } catch {} };
   for (const r of [needs, today]) { let v = null; try { v = localStorage.getItem('cc.' + r.id); } catch {} if (v === '0') r.classList.add('shut'); }
 
@@ -227,7 +289,7 @@ export function createCC({ rpc, demo, colors, names, onAgent, dock, changed = ()
   addEventListener('keyup', (e) => { if (e.key === 'v' && voice?.listening) listen(false); });
 
   // ---------- HUD and TV mode ----------
-  function toggleHud() { const h = document.body.classList.toggle('cc-hide'); hudBtn.textContent = h ? 'Show panels' : 'Hide panels'; }
+  function toggleHud() { const h = document.body.classList.toggle('cc-hide'); hudBtn.classList.toggle('on', !h); }
   hudBtn.onclick = toggleHud;
   let tvTimer = 0, moveT = 0, lastInput = 0;
   for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, () => { lastInput = performance.now(); }, true);
