@@ -9,11 +9,14 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 
 export function buildHQ(C) {
+  const DY = (C.DESK_Y ?? 1.01) - 1.01;   // office desks sit lower than this file was laid out for; desk-top things follow
   const { scene, renderer, mat, box, cyl, lamp, M, OFFICES, CREW, OW, OD, W, D, BR, K, L, Q, deferred, bookshelf, art, sun, roomLabel, H, monitors, HOB_AT, camera } = C;
   // shared hobby spots, placed to fit this layout: the zen garden in the quiet west corner by the brick wall,
   // the smoke-break patio in the open front corner of the east wing
   // the den: the dogs' own corner by the brick and stone walls; the games room fills the open east floor and the corner by the bar
-  if (HOB_AT) { HOB_AT.zen = [-19.6, 8.0]; HOB_AT.patio = [27.0, 11.6]; HOB_AT.den = [-21.0, -12.9]; HOB_AT.door = [10.45, 12.75]; }
+  // office layout around the pod ring: boardroom in the back left glass corner with zen beside it (the quiet side),
+  // reception, lifts and the dogs' den front left, kitchen, lounge pit and bar on the east side by the terrace
+  if (HOB_AT) { HOB_AT.zen = [-9.6, -13.3]; HOB_AT.zenRot = Math.PI; HOB_AT.patio = [17.5, 19.2]; HOB_AT.den = [-21.5, 13.6]; HOB_AT.door = [10.45, 12.75]; }
   const A = 'assets/hq/';
   const HI = Q !== 'low';
   const updates = [];
@@ -82,8 +85,13 @@ export function buildHQ(C) {
   // ---------- the envelope ----------
   const T2 = 4.4, TALL = 6.8, XW = 13.5;   // ceiling heights: main, the double-height east wing; where the wing starts
   // back wall: stacked ledgestone (Fallingwater), rising to double height over the east wing
-  box(W, T2, 0.3, stone(W / 2.2, T2 / 2.2), 0, T2 / 2, -D / 2);
-  box(W / 2 - XW, TALL - T2, 0.3, stone((W / 2 - XW) / 2.2, (TALL - T2) / 2.2), (XW + W / 2) / 2, (T2 + TALL) / 2, -D / 2);
+  // back: floor-to-ceiling glass over the city (the penthouse view), slim bronze mullions, a stone sill; the
+  // double-height east wing's glass rises to its taller ceiling
+  { const bp = (x0, x1, y1) => { const g = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1), glassWall); g.position.set((x0 + x1) / 2, y1 / 2, -D / 2); scene.add(g); };
+    bp(-W / 2, XW, T2); bp(XW, W / 2, TALL);
+    for (let x = -W / 2; x <= W / 2 + 0.01; x += 2.4) box(0.1, x > XW ? TALL : T2, 0.1, darkBronze, x, (x > XW ? TALL : T2) / 2, -D / 2);
+    for (const y of [0.04, 3.2]) box(W, 0.1, 0.14, darkBronze, 0, y, -D / 2, scene, false);
+    box(W, 0.18, 0.5, stone(W / 2, 0.2), 0, 0.09, -D / 2 + 0.1); box(W / 2 - XW, 0.12, 0.16, darkBronze, (XW + W / 2) / 2, TALL, -D / 2, scene, false); }
   // west wall: warm brick (Johnson Wax), walnut band on top
   box(0.3, T2, D, S('red_brick', D / 2.4, T2 / 2.4, { tint: '#f2dccb', ns: 0.5, env: 0.25 }), -W / 2, T2 / 2, 0);
   // the walnut band sits proud of the brick on every face (no coplanar faces, so no z-fighting shimmer on top of the wall)
@@ -106,8 +114,40 @@ export function buildHQ(C) {
   box(7.2, 0.5, D + 4.2, stone(4, 0.3), W / 2 + 3.6, -0.55, 0, scene, false);
   { const rail = new THREE.Mesh(new THREE.PlaneGeometry(D + 4, 1.05), glassWall); rail.position.set(W / 2 + 7.05, 0.52, 0); rail.rotation.y = Math.PI / 2; scene.add(rail); box(0.08, 0.06, D + 4, brass, W / 2 + 7.05, 1.06, 0, scene, false); }
   // front: a long low stone planter wall, so the view in stays open
-  box(W, 0.6, 0.55, stone(W / 2, 0.3), 0, 0.3, D / 2 - 0.05);
-  box(W, 0.04, 0.6, walnut(10, 0.2), 0, 0.62, D / 2 - 0.05, scene, false);
+  // front: the glass wall folds right back (its panels stacked at both ends), so the office opens straight onto a
+  // wraparound terrace that joins the east one: deck, glass balustrade over the city, the smoke-break lounge in its corner
+  { const FT = 6;   // terrace depth
+    const tiles = S('large_floor_tiles_02', 8, 2, { tint: '#d8cfc2' });
+    box(W, 0.32, FT, tiles, 0, -0.16, D / 2 + FT / 2); box(7, 0.32, FT - 2, S('large_floor_tiles_02', 3, 2, { tint: '#d8cfc2' }), W / 2 + 3.6, -0.16, D / 2 + 2 + (FT - 2) / 2);
+    box(W + 7.2, 0.5, FT + 0.2, stone(8, 0.3), 3.6, -0.55, D / 2 + FT / 2, scene, false);
+    box(W, 0.06, 0.3, darkBronze, 0, 0.0, D / 2, scene, false);                        // the threshold track
+    box(W, 0.3, 0.3, darkBronze, 0, T2 - 0.15, D / 2, scene, false);                  // the header the panels hang from
+    for (const sd of [1]) for (let k = 0; k < 4; k++) { const g = new THREE.Mesh(new THREE.PlaneGeometry(1.2, T2 - 0.3), glassWall); g.position.set(sd * (W / 2 - 0.8 - k * 0.12), (T2 - 0.3) / 2, D / 2 - 0.1 - k * 0.07); g.userData.cutaway = true; scene.add(g); }
+    const railM = brass, edge = D / 2 + FT - 0.05;
+    const rail = (len, x, z, ry) => { const r = new THREE.Mesh(new THREE.PlaneGeometry(len, 1.05), glassWall); r.position.set(x, 0.52, z); r.rotation.y = ry; scene.add(r); box(ry ? 0.08 : len, 0.06, ry ? len : 0.08, railM, x, 1.06, z, scene, false); };
+    rail(W + 7.1, 3.55, edge, 0); rail(FT, -W / 2 + 0.05, D / 2 + FT / 2, Math.PI / 2); rail(FT - 2, W / 2 + 7.05, D / 2 + 2 + (FT - 2) / 2, Math.PI / 2);
+    // the den's corner stays glazed (keeps the dogs in) with a dog flap at floor level; their own patch of grass is right outside
+    { const FXc = -18.45, FX0 = FXc - 0.5, FX1 = FXc + 0.5, GE = -17.3, gz = D / 2 - 0.05, GH = T2 - 0.3;
+      const pn = (x0, x1, y0, y1, nc) => { const g = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), glassWall); g.position.set((x0 + x1) / 2, (y0 + y1) / 2, gz); if (nc) g.userData.noCollide = g.userData.live = true; scene.add(g); };
+      pn(-W / 2 + 0.15, FX0, 0, GH); pn(FX1, GE, 0, GH); pn(FX0, FX1, 0.66, GH, true);
+      for (const m of [box(0.13, 0.66, 0.08, darkBronze, FX0 + 0.06, 0.33, gz), box(0.13, 0.66, 0.08, darkBronze, FX1 - 0.06, 0.33, gz), box(1.0, 0.05, 0.08, darkBronze, FXc, 0.66, gz, scene, false)]) { m.userData.noCollide = true; m.userData.live = true; } box(0.08, GH, 0.08, darkBronze, GE, GH / 2, gz);
+      const hinge = new THREE.Group(); hinge.position.set(FXc, 0.63, gz); hinge.userData.live = true; hinge.userData.noCollide = true; scene.add(hinge);
+      const flap = new THREE.Mesh(new THREE.PlaneGeometry(0.74, 0.58), new THREE.MeshStandardMaterial({ color: '#3a3f44', roughness: 0.3, transparent: true, opacity: 0.7, side: THREE.DoubleSide })); flap.position.y = -0.29; hinge.add(flap);
+      if (HOB_AT) HOB_AT.dogFlap = { hinge, at: [FXc, gz] };
+      // the grass: a raised turf bed with a timber edge, a water bowl, a hydrant and a little tree for shade
+      const gx0 = -W / 2 + 0.5, gx1 = -18.0, gz0 = D / 2 + 0.7, gz1 = D / 2 + 4.6, gcx = (gx0 + gx1) / 2, gcz = (gz0 + gz1) / 2;
+      const turf = canvas(256, 256, (c, w, h) => { c.fillStyle = '#4f7a34'; c.fillRect(0, 0, w, h); for (let i = 0; i < 2600; i++) { c.fillStyle = ['#5e8c3c', '#44692c', '#6b9a45', '#3d5f27'][i % 4]; c.fillRect(Math.random() * w, Math.random() * h, 1.5, 3 + Math.random() * 3); } });
+      turf.wrapS = turf.wrapT = THREE.RepeatWrapping; turf.repeat.set(3, 2.4);
+      const tm = new THREE.Mesh(new THREE.BoxGeometry(gx1 - gx0, 0.07, gz1 - gz0), new THREE.MeshStandardMaterial({ map: turf, roughness: 1, envMapIntensity: 0.1 })); tm.position.set(gcx, 0.035, gcz); tm.receiveShadow = true; scene.add(tm);
+      const ed = walnut(2, 0.5);
+      box(gx1 - gx0 + 0.16, 0.12, 0.08, ed, gcx, 0.06, gz0 - 0.04, scene, false); box(gx1 - gx0 + 0.16, 0.12, 0.08, ed, gcx, 0.06, gz1 + 0.04, scene, false);
+      box(0.08, 0.12, gz1 - gz0, ed, gx0 - 0.04, 0.06, gcz, scene, false); box(0.08, 0.12, gz1 - gz0, ed, gx1 + 0.04, 0.06, gcz, scene, false);
+      cyl(0.17, 0.07, M('#c9ccd2', 0.25, 0.9), gx1 - 0.5, 0.105, gz0 + 0.45, scene, 24); const wtr = cyl(0.14, 0.01, M('#5d8fae', 0.05, 0.2), gx1 - 0.5, 0.14, gz0 + 0.45, scene, 24); wtr.castShadow = false;
+      const red = M('#b8322a', 0.45, 0.2); cyl(0.1, 0.5, red, gx1 - 0.6, 0.32, gz1 - 0.6, scene, 16); cyl(0.12, 0.06, red, gx1 - 0.6, 0.6, gz1 - 0.6, scene, 16); cyl(0.07, 0.08, red, gx1 - 0.6, 0.67, gz1 - 0.6, scene, 16);
+      for (const sd of [-1, 1]) cyl(0.04, 0.12, red, gx1 - 0.6 + sd * 0.12, 0.4, gz1 - 0.6, scene, 10).rotation.z = Math.PI / 2;
+      cyl(0.4, 0.5, stone(1, 0.3), gx0 + 0.55, 0.25, gz1 - 0.55, scene, 28, 0.34);
+      if (HOB_AT) HOB_AT.dogGrass = [gx0 + 0.4, gx1 - 1.0, gz0 + 0.4, gz1 - 0.4]; }
+    roomLabel('Terrace', 6, D / 2 + 3.6); }
 
   // ceilings: one-sided, facing down, so the overview from above still sees in; from inside they close the room
   function ceiling(shape, y, m) { const c = new THREE.Mesh(new THREE.ShapeGeometry(shape, 48), m); c.rotation.x = Math.PI / 2; c.position.y = y; scene.add(c); return c; }
@@ -124,7 +164,7 @@ export function buildHQ(C) {
   { const drum = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 3.1, 96, 1, true), S('black_walnut_veneer_01', 30, 2.2, { tint: '#4a392c', sat: 0.7, rough: 0.85, env: 0.2, ns: 1.4 })); drum.material.side = THREE.BackSide; drum.position.set(0, T2 + 1.55, 0); drum.userData.cutaway = true; scene.add(drum);
     const sky = new THREE.Mesh(new THREE.CircleGeometry(8, 96), new THREE.MeshBasicMaterial({ color: '#9fb2cf' })); sky.rotation.x = Math.PI / 2; sky.position.y = T2 + 3.1; sky.userData.cutaway = true; scene.add(sky);
     for (let i = 0; i < 12; i++) { const b = new THREE.Mesh(new THREE.PlaneGeometry(16, 0.22), walnut(14, 0.2)); b.rotation.x = Math.PI / 2; b.rotation.order = 'YXZ'; b.rotation.y = i / 12 * Math.PI; b.position.y = T2 + 3.05; b.userData.cutaway = true; scene.add(b); }
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(7.95, 0.025, 6, 160), new THREE.MeshBasicMaterial({ color: new THREE.Color('#7fd6ff').multiplyScalar(1.5) })); rim.rotation.x = Math.PI / 2; rim.position.y = T2 + 0.02; scene.add(rim); }
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(7.95, 0.025, 6, 160), new THREE.MeshBasicMaterial({ color: new THREE.Color('#7fd6ff').multiplyScalar(1.5) })); rim.rotation.x = Math.PI / 2; rim.position.y = T2 + 0.02; rim.userData.cutaway = true; scene.add(rim); }
   // Johnson Wax "lily pad" columns around the atrium
   for (let i = 0; i < 8; i++) { const a = (i + 0.5) / 8 * Math.PI * 2, x = Math.cos(a) * 8.4, z = Math.sin(a) * 8.4;
     cyl(0.11, T2 - 0.1, colConcrete, x, (T2 - 0.1) / 2, z, scene, 32, 0.24); for (const c of [cyl(0.95, 0.1, padConcrete, x, T2 - 0.08, z, scene, 48, 0.9), cyl(0.3, 0.35, colConcrete, x, T2 - 0.3, z, scene, 32, 0.12)]) if (c) c.userData.cutaway = true;
@@ -226,26 +266,55 @@ export function buildHQ(C) {
     if (d[0] === 'sofa') { const g = d[1]; const small = g.scale.x < 1; g.scale.set(1, 1, 1); g.updateMatrixWorld(); put(small ? 'mid_century_lounge_chair' : 'sofa_03', 0, 0, small ? 0.1 : 0, 0, small ? 0 : 0, g); }
   }
 
-  // ---------- lounge: plush, a Wright hearth, a real rug ----------
-  { const rug = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 4.6), S('quatrefoil_jacquard_fabric', 3, 2.2, { tint: '#c8b8a8', sat: 0.3 })); rug.rotation.x = -Math.PI / 2; rug.position.set(L.x - 0.2, 0.03, L.z + 0.4); rug.receiveShadow = true; scene.add(rug);
-    put('coffee_table_round_01', L.x - 0.4, 0.03, L.z + 0.5, 0);
-    put('mid_century_lounge_chair', L.x + 2.3, 0.03, L.z + 1.6, -Math.PI * 0.62); put('modern_arm_chair_01', L.x + 2.2, 0.03, L.z - 0.6, -Math.PI * 0.4);
-    put('throw_pillows_01', L.x - 0.6, 0.45, L.z - 1.85, 0);
-    put('side_table_01', L.x - 2.2, 0.03, L.z - 1.9, 0); put('brass_vase_01', L.x - 0.4, 0.45, L.z + 0.5, 0, 0.3);
-    // the hearth: a long LOW stone fire table at seating height (no tall mass), so the bar and its bottle wall stay in view
-    const hz = L.z + 3.3; const st = stone(3, 1.2);
-    box(6, 0.32, 1.0, st, L.x - 0.2, 0.16, hz);                                   // the low stone plinth
-    box(4.2, 0.18, 0.62, M('#0d0b0a', 0.9), L.x - 0.2, 0.41, hz);                  // the firebox, sunk in the stone
-    box(6.1, 0.04, 1.08, walnut(2, 0.3), L.x - 0.2, 0.34, hz);                     // walnut lip
-    for (const s of [-1, 1]) box(4.2, 0.22, 0.012, M('#d9e4ea', 0.05, 0, { transparent: true, opacity: 0.18 }), L.x - 0.2, 0.61, hz + s * 0.31, scene, false);   // glass wind guards
-    const fire = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 0.24), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff8a3a').multiplyScalar(3.2), side: THREE.DoubleSide })); fire.position.set(L.x - 0.2, 0.62, hz); fire.userData.live = true; fire.userData.noCollide = true; scene.add(fire);
-    const fire2 = fire.clone(); fire2.scale.set(0.9, 0.7, 1); fire2.position.y = 0.58; fire2.rotation.y = Math.PI / 2 * 0.0; fire2.position.z = hz + 0.05; scene.add(fire2);
-    const fl = lamp(L.x - 0.2, hz - 0.9, '#ff9a4a', 6, 7, 0.9);
-    updates.push((now) => { fl.intensity = 5 + Math.sin(now / 90) * 0.8 + Math.sin(now / 37) * 0.6; fire.material.color.setRGB(3.2 + Math.sin(now / 70) * 0.35, 1.5, 0.45); });
-    // floor lamps: brass pole, linen shade, warm pool of light
-    for (const [x, z] of [[L.x - 3.1, L.z - 2.1], [L.x + 3.0, L.z + 2.6]]) { cyl(0.16, 0.03, brass, x, 0.015, z, scene, 24); cyl(0.012, 1.55, brass, x, 0.8, z, scene, 8); const sh = cyl(0.22, 0.3, new THREE.MeshStandardMaterial({ color: '#f3e6cf', emissive: '#ffcf8a', emissiveIntensity: 0.6, side: THREE.DoubleSide }), x, 1.62, z, scene, 32, 0.28); sh.castShadow = false; lamp(x, z, '#ffc98a', 5, 6, 1.5); }
-    // chandelier into the double height
-    put('Chandelier_02', L.x - 0.4, 4.2, L.z + 0.5, 0, 1.2).then((m) => { if (m) { cyl(0.01, TALL - 5.4, darkBronze, L.x - 0.4, (TALL + 5.4) / 2, L.z + 0.5, scene, 6); lamp(L.x - 0.4, L.z + 0.5, '#ffd9a8', 6, 10, 4.6); } });
+  // ---------- lounge: a sunken conversation pit. A curved sofa wraps a round fire table, open toward the bar ----------
+  { const cx = L.x, cz = L.z + 0.6, A0 = Math.PI * 0.78, A1 = Math.PI * 2.22;   // world angle phi: x = cos phi, z = sin phi; the gap faces +z (the bar)
+    const ring = (r0, r1, a0, a1, y0, h, m, n = 40) => { const sh = new THREE.Shape();
+      for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; const x = Math.cos(a) * r1, y = -Math.sin(a) * r1; i ? sh.lineTo(x, y) : sh.moveTo(x, y); }
+      for (let i = n; i >= 0; i--) { const a = a0 + (a1 - a0) * i / n; sh.lineTo(Math.cos(a) * r0, -Math.sin(a) * r0); }
+      const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, curveSegments: 1 }); g.rotateX(-Math.PI / 2);
+      const m2 = new THREE.Mesh(g, m); m2.position.set(cx, y0, cz); m2.castShadow = m2.receiveShadow = true; scene.add(m2); return m2; };
+    const disc = (r, y, m) => { const d = new THREE.Mesh(new THREE.CircleGeometry(r, 64), m); d.rotation.x = -Math.PI / 2; d.position.set(cx, y, cz); d.receiveShadow = true; scene.add(d); return d; };
+    disc(3.05, 0.012, new THREE.MeshStandardMaterial({ color: '#2b2420', roughness: 0.95, envMapIntensity: 0.2 }));        // the pit floor, a shade darker than the boards
+    disc(1.55, 0.018, new THREE.MeshStandardMaterial({ color: '#6b5a4c', roughness: 1, envMapIntensity: 0.15 }));          // a round wool rug under the fire table
+    ring(3.05, 3.3, 0, Math.PI * 2, 0, 0.1, stone(2, 0.4), 72);                                                           // stone lip round the edge
+    const fab = new THREE.MeshStandardMaterial({ color: '#c9b9a0', roughness: 0.92, envMapIntensity: 0.25 });
+    const fab2 = new THREE.MeshStandardMaterial({ color: '#b5a48a', roughness: 0.95, envMapIntensity: 0.2 });
+    ring(1.8, 2.5, A0, A1, 0.0, 0.3, walnut(3, 0.4));          // plinth
+    ring(1.82, 2.48, A0, A1, 0.3, 0.13, fab);                   // seat cushion, top at 0.43
+    ring(2.36, 2.62, A0, A1, 0.0, 0.86, fab2);                  // back
+    ring(2.36, 2.66, A0, A1, 0.86, 0.04, walnut(3, 0.3));       // walnut cap on the back
+    for (const a of [A0, A1]) { const x = cx + Math.cos(a) * 2.2, z = cz + Math.sin(a) * 2.2, arm = box(0.2, 0.62, 0.78, fab2, x, 0.31, z); arm.rotation.y = Math.PI / 2 - a; }
+    // the fire table: low round stone drum, black firebox, glass guard, a ring of flame
+    cyl(0.78, 0.36, stone(1.5, 0.5), cx, 0.18, cz, scene, 48); cyl(0.6, 0.03, M('#0d0b0a', 0.9), cx, 0.37, cz, scene, 40);
+    const guard = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.66, 0.22, 48, 1, true), M('#d9e4ea', 0.05, 0, { transparent: true, opacity: 0.16, side: THREE.DoubleSide })); guard.position.set(cx, 0.47, cz); scene.add(guard);
+    const fire = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.05, 8, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff8a3a').multiplyScalar(3) })); fire.rotation.x = -Math.PI / 2; fire.position.set(cx, 0.4, cz); fire.userData.live = true; scene.add(fire);
+    const tongues = []; for (let i = 0; i < 2; i++) { const f = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.22), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffae5a').multiplyScalar(2.4), transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })); f.position.set(cx, 0.5, cz); f.rotation.y = i * Math.PI / 2; f.userData.live = true; scene.add(f); tongues.push(f); }
+    const fl = lamp(cx, cz, '#ff9a4a', 5, 6, 0.9);
+    updates.push((now) => { fl.intensity = 4.5 + Math.sin(now / 90) * 0.8 + Math.sin(now / 37) * 0.6; fire.material.color.setRGB(3 + Math.sin(now / 70) * 0.35, 1.4, 0.4); tongues.forEach((f, i) => { f.scale.y = 0.8 + Math.sin(now / (60 + i * 17)) * 0.25; f.position.y = 0.48 + f.scale.y * 0.06; }); });
+    // a pair of brass side tables at the ends of the curve
+    for (const a of [A0 - 0.18, A1 + 0.18]) { const x = cx + Math.cos(a) * 2.25, z = cz + Math.sin(a) * 2.25; cyl(0.24, 0.03, brass, x, 0.5, z, scene, 24); cyl(0.02, 0.5, brass, x, 0.25, z, scene, 8); }
+    put('Chandelier_02', cx, 4.2, cz, 0, 1.2).then((m) => { if (m) { cyl(0.01, TALL - 5.4, darkBronze, cx, (TALL + 5.4) / 2, cz, scene, 6); lamp(cx, cz, '#ffd9a8', 6, 10, 4.6); } });
+  }
+
+  // ---------- the lift lobby and reception, front left: two lifts in the brick wall, a stone and walnut desk facing them ----------
+  { const steel = new THREE.MeshStandardMaterial({ color: '#b9bcc2', roughness: 0.28, metalness: 0.95, envMapIntensity: 1.2 });
+    const wx = -W / 2 + 0.16;
+    for (const z of [0.2, 3.0]) {
+      box(0.08, 2.55, 1.65, darkBronze, wx + 0.02, 1.275, z);
+      for (const s of [-1, 1]) box(0.04, 2.3, 0.64, steel, wx + 0.07, 1.15, z + s * 0.325);
+      box(0.045, 2.3, 0.012, M('#1a1a1c', 0.5), wx + 0.075, 1.15, z, scene, false);
+      const ind = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.1), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffcf8a').multiplyScalar(1.6) })); ind.position.set(wx + 0.07, 2.42, z); ind.rotation.y = Math.PI / 2; scene.add(ind);
+    }
+    box(0.04, 0.28, 0.12, darkBronze, wx + 0.06, 1.15, 1.6);
+    // the desk: long side along z, its front to the lifts
+    const dx = -18.6, dz = 4.6;
+    box(0.75, 1.02, 3.2, stone(2, 0.6), dx, 0.51, dz); box(1.05, 0.05, 3.4, walnut(3, 0.4), dx - 0.1, 1.06, dz);
+    box(0.62, 0.04, 3.0, walnut(3, 0.3), dx + 0.55, 0.74, dz, scene, false);
+    box(0.02, 0.03, 3.1, new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffcf8a').multiplyScalar(1.5) }), dx - 0.39, 0.06, dz, scene, false);
+    const scr = box(0.03, 0.34, 0.56, mat.screen, dx + 0.42, 1.0, dz - 0.6); scr.rotation.y = 0.15;
+    put('brass_vase_01', dx - 0.15, 1.085, dz + 1.2, 0, 0.3);
+    lamp(dx, dz, '#ffe2c0', 3, 7, 2.8);
+    roomLabel('Reception', -20.6, 6.6);
   }
 
   // ---------- the bar: walnut and brass, a backlit stone wall of bottles ----------
@@ -253,18 +322,23 @@ export function buildHQ(C) {
     box(6.4, 1.04, 0.7, walnut(3, 0.6), bx, 0.52, bz); box(6.6, 0.05, 0.85, mat.marble, bx, 1.065, bz);
     box(6.4, 0.04, 0.04, brass, bx, 0.22, bz - 0.45, scene, false);
     for (let i = 0; i < 4; i++) put('bar_chair_round_01', bx - 2.4 + i * 1.6, 0, bz - 0.95, Math.PI + (i - 1.5) * 0.12).then((m) => m && C.loose && C.loose(m, { kind: 'stool', den: 160, fr: 0.35, tidy: 20, upright: true, ld: 2.5 }));
-    const back = stone(3, 1.3); box(6.8, 2.7, 0.25, back, bx, 1.35, 15.35);
+    // the back bar is LOW (counter height), so the glass and the terrace beyond stay open: bottles stand on it in a lit row
+    box(6.6, 1.0, 0.55, walnut(3, 0.5), bx, 0.5, 15.2); box(6.7, 0.04, 0.62, mat.marble, bx, 1.02, 15.2, scene, false);
+    // out on the terrace, a standing ledge right outside the glass with stools: the bar spills outside
+    box(6.2, 1.06, 0.12, stone(3, 0.4), bx, 0.53, D / 2 + 0.55); box(6.4, 0.05, 0.5, walnut(3, 0.3), bx, 1.08, D / 2 + 0.62, scene, false);
+    for (let i = 0; i < 4; i++) put('bar_chair_round_01', bx - 2.4 + i * 1.6, 0, D / 2 + 1.35, (i - 1.5) * 0.12);
     const glowS = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffcf8a').multiplyScalar(1.4) });
     const cols = ['#5a2e1a', '#c9b37a', '#2e4a2a', '#d8e6ee', '#7a2a2a', '#b0702a'];
     const bm = {}; const bottleMat = (c) => bm[c] ||= new THREE.MeshStandardMaterial({ color: c, roughness: 0.12, metalness: 0.1, envMapIntensity: 1.6 });
-    for (const y of [1.25, 1.85]) { box(6.2, 0.04, 0.3, walnut(3, 0.2), bx, y, 15.12, scene, false); box(6.0, 0.015, 0.02, glowS, bx, y + 0.03, 15.22, scene, false);
-      for (let k = 0; k < 22; k++) { const c = cols[k % cols.length]; const b = cyl(0.04, 0.3 + (k % 3) * 0.04, bottleMat(c), bx - 2.9 + k * 0.27, y + 0.18 + (k % 3) * 0.02, 15.1, scene, 12); b.castShadow = false; } }
+    box(6.2, 0.012, 0.04, glowS, bx, 1.045, 15.42, scene, false);
+    for (let k = 0; k < 22; k++) { const c = cols[k % cols.length]; const b = cyl(0.04, 0.3 + (k % 3) * 0.04, bottleMat(c), bx - 2.9 + k * 0.27, 1.2 + (k % 3) * 0.02, 15.25 + (k % 2) * 0.12, scene, 12); b.castShadow = false; }
     for (let i = 0; i < 3; i++) { cyl(0.006, 2.2, mat.black, bx - 2 + i * 2, 5.7, bz, scene, 6); const s = cyl(0.12, 0.22, brass, bx - 2 + i * 2, 4.5, bz, scene, 24, 0.18); s.castShadow = false; lamp(bx - 2 + i * 2, bz, '#ffd29a', 3, 5, 4.2); }
   }
 
   // ---------- trees and plants in the commons ----------
+  for (let x = -21; x <= 27; x += 6) put('potted_plant_01', x, 0, D / 2 + 5.45, x, 1.3);   // along the terrace rail
+  put('pachira_aquatica_01', -W / 2 + 1.05, 0.5, D / 2 + 4.05, 1, 2.2);   // shade over the dogs' grass
   for (const [x, z, h] of [[-13.0, 6.6, 2.6], [13.3, 3.2, 2.4], [-12.6, -7.0, 2.4], [-12.6, 7.4, 2.5]]) { cyl(0.45, 0.6, stone(1, 0.3), x, 0.3, z, scene, 32, 0.38); put('pachira_aquatica_01', x, 0.55, z, x, h); }
-  for (let x = -21; x <= 21; x += 3.5) put(PLANTS[(x + 21) / 3.5 % 3 | 0], x, 0.62, D / 2 - 0.05, x, 0.7);
   for (const z of [-12, -4, 4, 12]) put('potted_plant_01', W / 2 + 5.8, 0, z, z, 1.4);
 
   // ---------- boardroom: walnut, a brick wall, lamps over the table ----------
@@ -277,6 +351,7 @@ export function buildHQ(C) {
   const LX = (o, lx) => o.x + lx + (Math.abs(lx) > 1.5 ? Math.sign(lx) * (o.w - OW) / 2 : 0), LZ = (o, lz) => o.z + o.front * lz, IN = (o) => (o.front > 0 ? 0 : Math.PI);
   const RIGHT = -Math.PI / 2, LEFT = Math.PI / 2; let FROST = null;
   for (const o of OFFICES) {
+    if (o.ring) continue;   // the HQ's pods are built whole in bunker.html
     const fz = o.z + o.front * OD / 2, dz = o.z - o.front * 0.6, col = CREW[o.id].color;
     // a walnut ceiling and soffit, brass edges on the glass
     { const c = new THREE.Mesh(new THREE.PlaneGeometry(o.w, OD), walnut(3, 3)); c.rotation.x = Math.PI / 2; c.position.set(o.x, 3.2, o.z); scene.add(c); }
@@ -300,7 +375,7 @@ export function buildHQ(C) {
     { const ag = canvas(512, 64, (g, w, h) => { g.fillStyle = 'rgba(255,240,220,.22)'; g.fillRect(0, 0, w, h); g.strokeStyle = '#3a2a1e'; g.lineWidth = 4; for (let x = 0; x <= w; x += 64) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } g.strokeRect(2, 2, w - 4, h - 4); g.fillStyle = col; for (let x = 24; x < w; x += 128) g.fillRect(x, 20, 16, 24); g.fillStyle = '#e8c48a'; for (let x = 88; x < w; x += 128) g.fillRect(x, 26, 12, 12); });
       const p = new THREE.Mesh(new THREE.PlaneGeometry(o.w - 1.3, 0.38), new THREE.MeshStandardMaterial({ map: ag, transparent: true, emissive: '#ffffff', emissiveMap: ag, emissiveIntensity: 0.25, side: THREE.DoubleSide })); p.position.set(o.x - 0.6, 2.88, fz + o.front * 0.035); scene.add(p); }
     // warm light at the desk
-    lamp(LX(o, -0.8), dz, '#ffd9a8', 1.6, 3.5, 1.5); lamp(o.x, o.z, '#ffe6c8', 4, 7, 3.0);
+    lamp(LX(o, -0.8), dz, '#ffd9a8', 1.6, 3.5, 1.5 + DY); lamp(o.x, o.z, '#ffe6c8', 4, 7, 3.0);
     // personal things
     const id = o.id;
     if (id === 'money') {          // Mint: market screens, a safe, gold
@@ -311,16 +386,16 @@ export function buildHQ(C) {
     } else if (id === 'nakh') {    // Dean: diplomas, more books, a chess game in progress
       for (let i = 0; i < 3; i++) picture(diploma(['Health Sciences', 'Massage Therapy', 'Education'][i]), 0.46, 0.35, LX(o, 2.52), 1.45 + (i % 2) * 0.45, LZ(o, -2.1 + i * 0.6), RIGHT, 'paper', brass);
       bookshelf(LX(o, 2.1), LZ(o, -2.55), IN(o));
-      put('book_encyclopedia_set_01', LX(o, 0.55), 1.01, dz, IN(o), 0.28);
+      put('book_encyclopedia_set_01', LX(o, 0.55), 1.01 + DY, dz, IN(o), 0.28);
       box(0.6, 0.62, 0.6, mat.wood, LX(o, -1.9), 0.31, LZ(o, 1.0)); put('chess_set', LX(o, -1.9), 0.62, LZ(o, 1.0), 0.3, 0.12);
     } else if (id === 'growth') {  // Reach: a neon sign and a moodboard
       picture(neon('reach out', '#ff5fb8'), 2.0, 0.5, LX(o, 2.5), 2.35, LZ(o, -1.2), RIGHT, 'glow', null);
       picture(moodboard(), 1.4, 0.98, LX(o, 2.5), 1.35, LZ(o, -1.3), RIGHT, 'paper', walnut(1, 1));
       lamp(LX(o, 2.1), LZ(o, -1.2), '#ff6fc0', 2.5, 3.5, 2.3);
     } else if (id === 'kay') {     // Stark: sleek consultant office, marble and brass
-      box(2.24, 0.012, 0.94, mat.marble, o.x, 1.016, dz, scene, false);
+      box(2.24, 0.012, 0.94, mat.marble, o.x, 1.016 + DY, dz, scene, false);
       box(0.5, 1.05, 0.5, mat.marble, LX(o, 2.0), 0.525, LZ(o, -2.3)); put('marble_bust_01', LX(o, 2.0), 1.05, LZ(o, -2.3), IN(o) + 0.6, 0.55);
-      put('brass_vase_01', LX(o, 0.8), 1.02, dz, 0, 0.32);
+      put('brass_vase_01', LX(o, 0.8), 1.02 + DY, dz, 0, 0.32);
       // KAY consulting: a brass KAY nameplate on the glass, client-work screens (network map, uptime dashboard), a framed city map
       const plate = canvas(512, 128, (g, w, h) => { g.fillStyle = '#1a1612'; g.fillRect(0, 0, w, h); g.strokeStyle = '#c9a26a'; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12); g.fillStyle = '#e7c98f'; g.font = '600 64px "Futura", "Avenir Next", Helvetica'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.letterSpacing = '22px'; g.fillText('KAY', w / 2 + 11, h / 2 + 3); });
       picture(plate, 0.62, 0.155, o.x + 1.2, 2.05, fz + o.front * 0.04, IN(o), 'paper', brass);
@@ -334,7 +409,7 @@ export function buildHQ(C) {
       const sand = canvas(512, 256, (g, w, h) => { g.fillStyle = '#e6dcc6'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(150,130,100,.5)'; g.lineWidth = 2; for (let y = 8; y < h; y += 10) { g.beginPath(); for (let x = 0; x <= w; x += 8) g.lineTo(x, y + Math.sin(x / 40) * 3); g.stroke(); } for (const [x, y, r] of [[150, 120, 34], [360, 90, 22]]) for (let k = r + 8; k < r + 60; k += 10) { g.beginPath(); g.arc(x, y, k, 0, 7); g.stroke(); } });
       box(1.6, 0.12, 0.8, walnut(1, 0.2), LX(o, -0.9), 0.06, LZ(o, 1.4)); const sp = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.7), new THREE.MeshStandardMaterial({ map: sand, roughness: 1 })); sp.rotation.x = -Math.PI / 2; sp.position.set(LX(o, -0.9), 0.125, LZ(o, 1.4)); scene.add(sp);
       for (const [x, z, s] of [[-1.35, 1.35, 0.12], [-0.5, 1.5, 0.08]]) { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 1), M('#5d5a55', 0.9)); r.scale.y = 0.6; r.position.set(LX(o, x), 0.15, LZ(o, z)); r.castShadow = true; scene.add(r); }
-      put('ceramic_vase_01', LX(o, 0.7), 1.02, dz, 0, 0.25);
+      put('ceramic_vase_01', LX(o, 0.7), 1.02 + DY, dz, 0, 0.25);
     } else if (id === 'properties') { // Ridge: blueprints and a workbench, the general contractor
       picture(blueprint(), 1.5, 1.03, LX(o, 2.5), 1.6, LZ(o, -1.3), RIGHT, 'paper', null);
       const bx2 = LX(o, 1.9), bz2 = LZ(o, -2.35); box(1.0, 0.06, 0.6, M('#a8835a', 0.8), bx2, 0.9, bz2); for (const s of [-1, 1]) for (const t of [-1, 1]) box(0.05, 0.88, 0.05, M('#8a6a45', 0.8), bx2 + s * 0.42, 0.44, bz2 + t * 0.24);
@@ -343,7 +418,7 @@ export function buildHQ(C) {
       for (let i = 0; i < 3; i++) { const r = cyl(0.05, 0.9, M(['#2f5d8a', '#e6e2d8', '#2f5d8a'][i], 0.9), LX(o, -2.2 + i * 0.12), 0.45, LZ(o, 1.6), scene, 12); r.rotation.x = 0.15; }
     } else if (id === 'home') {     // Alfred: cosy, family photos, a reading chair
       put('ArmChair_01', LX(o, 1.9), 0, LZ(o, -2.1), IN(o) - 0.7);
-      for (let i = 0; i < 3; i++) { const f = picture(photo(i), 0.2, 0.15, LX(o, 0.35 + i * 0.25), 1.1, dz + o.front * 0.25 * (i === 1 ? -1 : 1) * 0.3, IN(o) + (i - 1) * 0.3, 'paper', brass); f.rotation.x = -0.15 * o.front; }
+      for (let i = 0; i < 3; i++) { const f = picture(photo(i), 0.2, 0.15, LX(o, 0.35 + i * 0.25), 1.1 + DY, dz + o.front * 0.25 * (i === 1 ? -1 : 1) * 0.3, IN(o) + (i - 1) * 0.3, 'paper', brass); f.rotation.x = -0.15 * o.front; }
       for (let i = 0; i < 4; i++) picture(photo(i + 1), 0.42, 0.32, LX(o, 2.52), 1.3 + (i % 2) * 0.42, LZ(o, -2.2 + Math.floor(i / 2) * 0.55), RIGHT, 'paper', walnut(1, 1));
       cyl(0.16, 0.03, brass, LX(o, 2.3), 0.015, LZ(o, -1.4), scene, 20); cyl(0.012, 1.45, brass, LX(o, 2.3), 0.74, LZ(o, -1.4), scene, 8); cyl(0.18, 0.26, M('#f3e6cf', 0.9, 0, { emissive: '#ffcf8a', emissiveIntensity: 0.6 }), LX(o, 2.3), 1.52, LZ(o, -1.4), scene, 24, 0.24);
       lamp(LX(o, 2.2), LZ(o, -1.4), '#ffc27a', 3, 4, 1.4);
@@ -371,9 +446,9 @@ export function buildHQ(C) {
       for (let r = 0; r < 5; r++) for (let c = 0; c < 7; c++) { const y = 0.82 + r * 0.29, z = pz - 0.9 + c * 0.3;
         box(0.3, 0.012, 0.28, brass, px - 0.01, y - 0.13, z, scene, false); box(0.3, 0.27, 0.012, brass, px - 0.01, y, z - 0.14, scene, false);
         if ((r * 7 + c) % 3) box(0.2, 0.12 + ((r + c) % 3) * 0.04, 0.2, env, px + 0.02, y - 0.06, z, scene, false); }
-      const sx = LX(o, 0.75); cyl(0.09, 0.03, brass, sx, 1.025, dz, scene, 24); cyl(0.012, 0.16, brass, sx, 1.11, dz, scene, 8); cyl(0.07, 0.012, brass, sx, 1.2, dz, scene, 24);
-      const dial = cyl(0.055, 0.015, M('#f3ecdc', 0.6), sx, 1.11, dz + 0.02 * o.front, scene, 24); dial.rotation.x = Math.PI / 2;
-      box(0.12, 0.004, 0.08, env, sx, 1.21, dz, scene, false);
+      const sx = LX(o, 0.75); cyl(0.09, 0.03, brass, sx, 1.025 + DY, dz, scene, 24); cyl(0.012, 0.16, brass, sx, 1.11 + DY, dz, scene, 8); cyl(0.07, 0.012, brass, sx, 1.2 + DY, dz, scene, 24);
+      const dial = cyl(0.055, 0.015, M('#f3ecdc', 0.6), sx, 1.11 + DY, dz + 0.02 * o.front, scene, 24); dial.rotation.x = Math.PI / 2;
+      box(0.12, 0.004, 0.08, env, sx, 1.21 + DY, dz, scene, false);
       const inbox = canvas(512, 288, (g, w, h) => { g.fillStyle = '#070b14'; g.fillRect(0, 0, w, h); g.fillStyle = '#7FB3FF'; g.font = '22px Helvetica'; g.fillText('INBOX', 28, 44); g.font = 'bold 120px Helvetica'; g.fillText('0', 28, 180); g.font = '20px Helvetica'; g.globalAlpha = 0.7; g.fillText('sorted today: 148   drafts: 6', 28, 230); g.globalAlpha = 0.9; for (let i = 0; i < 5; i++) { g.globalAlpha = 0.25; g.fillRect(260, 70 + i * 34, 220, 20); g.globalAlpha = 0.9; g.fillRect(260, 70 + i * 34, 220 * (0.3 + rnd() * 0.7), 20); } });
       picture(inbox, 0.9, 0.5, LX(o, -2.52), 1.7, LZ(o, -2.0), LEFT, 'screen');
     } else if (id === 'guardian') { // Ward: a wall of security cameras
@@ -385,7 +460,7 @@ export function buildHQ(C) {
 
   // ---------- THE MAILROOM: Hermes' room, west end of the front row, opened up into a wider space ----------
   { const o = OFFICES.find((x) => x.id === 'mail');
-    if (o) {
+    if (o && !o.ring) {
       const x0 = -W / 2 + 0.15, x1 = o.x - o.w / 2, cx = (x0 + x1) / 2, ww = x1 - x0, z0 = o.z - OD / 2, z1 = o.z + OD / 2, cz = o.z;
       // open the office's west wall and move its bookshelf: the office and the annex become one room
       scene.traverse((m) => { if (Math.abs(m.position.x - x1) < 0.02 && Math.abs(m.position.z - o.z) < 0.02 && m.isMesh) m.visible = false; if (m.isGroup && Math.abs(m.position.x - (o.x - o.w / 2 + 0.25)) < 0.02 && Math.abs(m.position.z - (o.z - o.front * 0.4)) < 0.02) m.visible = false; });
@@ -497,9 +572,8 @@ export function buildHQ(C) {
   for (const [x, z, k] of [[-1.9, 0.8, 0], [1.9, 0.8, 1], [0, 3.2, 2]]) { const p = picture(holoUI(k), 1.25, 0.78, x, 1.95, z, 0, 'holo', null); p.lookAt(0, 1.95, 1.15); if (k === 2) p.lookAt(0, 1.95, -3); }
 
   // ---------- walls of art, bookshelves in the commons ----------
-  art(-W / 2 + 0.17, 2.0, -6, Math.PI / 2, 2.4, 1.6, 4); art(-W / 2 + 0.17, 2.0, 9, Math.PI / 2, 1.6, 2.0, 2);
+  art(-W / 2 + 0.17, 2.0, 5.6, Math.PI / 2, 2.4, 1.6, 4); art(-W / 2 + 0.17, 2.0, 9.4, Math.PI / 2, 1.6, 2.0, 2);
   bookshelf(-W / 2 + 0.35, -9.3, Math.PI / 2);   // the corner beyond it is the dogs' den
-  put('wall_clock', 0, 3.4, -D / 2 + 0.2, 0, 0.6);
 
   const tick = (now, dt) => {
     if (!started) { started = true; afterFirst.forEach((f) => f()); pump(); }
