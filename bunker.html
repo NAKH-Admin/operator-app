@@ -2415,9 +2415,62 @@ function addGame(id, o) { GAMES[id] = { id, players: [], playing: 0, spect: [], 
   lamp(18.5, -8.6, '#ffe2c0', 3, 7, 2.6);
 }
 
+// ---------- the wins board: what the crew actually got done this week, on the brick wall ----------
+// Wins are finished jobs plus finished work that isn't routine (sweeps, checks). The app only gets recent history, so the
+// board also keeps its own tally on this device (localStorage, 14 days) and the week fills in as it runs.
+const WINS = { key: 'bunker-wins', mesh: null, cv: null, tex: null, sig: '' };
+if (HQ) { const g = new THREE.Group(); g.position.set(-W / 2 + 0.17, 0, -2.95); g.rotation.y = Math.PI / 2; scene.add(g);
+  box(4.25, 2.5, 0.06, M('#15120f', 0.5, 0.2), 0, 1.95, -0.01, g);
+  WINS.cv = document.createElement('canvas'); WINS.cv.width = 2048; WINS.cv.height = 1152; WINS.tex = new THREE.CanvasTexture(WINS.cv); WINS.tex.colorSpace = THREE.SRGBColorSpace; WINS.tex.anisotropy = 8;
+  WINS.mesh = new THREE.Mesh(new THREE.PlaneGeometry(4.0, 2.25), new THREE.MeshStandardMaterial({ color: '#000', emissive: '#fff', emissiveMap: WINS.tex, emissiveIntensity: 0.9, roughness: 0.9 }));
+  WINS.mesh.position.set(0, 1.95, 0.03); WINS.mesh.userData.live = true; WINS.mesh.userData.board = true; g.add(WINS.mesh);
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(4.25, 0.025, 0.08), new THREE.MeshBasicMaterial({ color: new THREE.Color('#d8b46a').multiplyScalar(1.4) })); bar.position.set(0, 3.21, 0.0); g.add(bar);
+  roomLabel('Wins', -W / 2 + 1.6, -2.95); }
+const ROUTINE = /sweep|checked|check(ing)? the|nothing (new|dropped)|no new|all green|heartbeat|backups?/i;
+function winsList() {
+  let saved = []; try { saved = JSON.parse(localStorage.getItem(WINS.key) || '[]'); } catch {}
+  const add = (w) => { if (!w.at || !w.agent || !w.text) return; if (!saved.some((x) => x.id === w.id)) saved.push(w); };
+  for (const j of (data?.jobs || [])) if (j.status === 'done' && j.done_at && !ROUTINE.test(j.title || '')) add({ id: 'j:' + j.id, at: j.done_at, agent: j.agent, text: j.title });
+  for (const e of (data?.events || [])) if (e.type === 'finished' && !ROUTINE.test(e.text || '')) add({ id: 'e:' + e.id, at: e.at, agent: e.agent, text: e.text });
+  const cut = Date.now() - 14 * 86400e3; saved = saved.filter((w) => new Date(w.at) > cut).sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 300);
+  if (!hash.has('demo')) try { localStorage.setItem(WINS.key, JSON.stringify(saved)); } catch {}
+  // the same piece of work logged as an event and as a finished job counts once
+  const seen = new Set(); saved = saved.filter((w) => { const k = w.agent + '|' + String(w.text).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40) + '|' + String(w.at).slice(0, 10); if (seen.has(k)) return false; seen.add(k); return true; });
+  const mon = new Date(); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+  return saved.filter((w) => new Date(w.at) >= mon);
+}
+function drawWins() {
+  if (!WINS.cv) return;
+  const wins = winsList(), sig = wins.map((w) => w.id).join(',') + new Date().getDate(); if (sig === WINS.sig) return; WINS.sig = sig;
+  const g = WINS.cv.getContext('2d'), Wd = 2048, Hd = 1152, gold = '#d8b46a';
+  g.fillStyle = '#0b0d12'; g.fillRect(0, 0, Wd, Hd); g.textBaseline = 'alphabetic';
+  g.fillStyle = gold; g.font = '700 46px -apple-system, Helvetica'; g.fillText('WINS THIS WEEK', 80, 118);
+  g.fillStyle = 'rgba(255,255,255,.45)'; g.font = '500 32px -apple-system, Helvetica'; g.fillText('since Monday', 80, 166);
+  g.fillStyle = '#f4f1ea'; g.font = '700 190px -apple-system, Helvetica'; g.textAlign = 'right'; g.fillText(String(wins.length), Wd - 80, 205); g.textAlign = 'left';
+  g.fillStyle = 'rgba(216,180,106,.35)'; g.fillRect(80, 236, Wd - 160, 3);
+  const day = (iso) => { const d = new Date(iso), t = new Date(); t.setHours(0, 0, 0, 0); const n = Math.round((t - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400e3); return n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : d.toLocaleDateString('en-CA', { weekday: 'short' }); };
+  if (!wins.length) { g.fillStyle = 'rgba(255,255,255,.55)'; g.font = '500 54px -apple-system, Helvetica'; g.fillText('Nothing finished yet this week.', 80, 360); }
+  // the latest wins, left
+  wins.slice(0, 8).forEach((w, i) => { const y = 320 + i * 102, col = CREW[w.agent]?.color || gold;
+    g.fillStyle = col; g.beginPath(); g.arc(100, y - 16, 14, 0, 7); g.fill();
+    g.fillStyle = col; g.font = '700 40px -apple-system, Helvetica'; const nm = NAMES[w.agent] || w.agent; g.fillText(nm, 134, y);
+    const nx = 134 + g.measureText(nm).width + 22; g.fillStyle = '#ece8df'; g.font = '400 40px -apple-system, Helvetica';
+    let t = String(w.text).replace(/\s+/g, ' '); const max = 1280 - nx; while (t && g.measureText(t).width > max) t = t.slice(0, -2); if (t !== String(w.text).replace(/\s+/g, ' ')) t += '…'; g.fillText(t, nx, y);
+    g.fillStyle = 'rgba(255,255,255,.4)'; g.font = '500 30px -apple-system, Helvetica'; g.textAlign = 'right'; g.fillText(day(w.at), 1380, y); g.textAlign = 'left'; });
+  if (wins.length > 8) { g.fillStyle = 'rgba(255,255,255,.4)'; g.font = '500 32px -apple-system, Helvetica'; g.fillText(`and ${wins.length - 8} more`, 134, 320 + 8 * 102); }
+  // who got them, right: a bar per person
+  const by = {}; for (const w of wins) by[w.agent] = (by[w.agent] || 0) + 1;
+  const rows = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 8), top = rows.length ? rows[0][1] : 1;
+  g.fillStyle = 'rgba(255,255,255,.45)'; g.font = '600 30px -apple-system, Helvetica'; if (rows.length) g.fillText('BY CREW', 1480, 296);
+  rows.forEach(([id, n], i) => { const y = 360 + i * 92, col = CREW[id]?.color || gold;
+    g.fillStyle = '#ece8df'; g.font = '600 36px -apple-system, Helvetica'; g.fillText(NAMES[id] || id, 1480, y);
+    g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(1480, y + 16, 440, 18); g.fillStyle = col; g.fillRect(1480, y + 16, 440 * n / top, 18);
+    g.fillStyle = '#f4f1ea'; g.textAlign = 'right'; g.fillText(String(n), 1968, y); g.textAlign = 'left'; });
+  WINS.tex.needsUpdate = true;
+}
 // ---------- a quiet WC door on the brick wall: where people pop out of sight for a minute ----------
-const WC = [-W / 2 + 0.7, -4.05];
-{ const dg = new THREE.Group(); dg.position.set(-W / 2 + 0.16, 0, -4.05); dg.rotation.y = Math.PI / 2; scene.add(dg);
+const WC = [-W / 2 + 0.7, HQ ? -6.05 : -4.05];   // HQ: moved down the wall to make room for the wins board
+{ const dg = new THREE.Group(); dg.position.set(-W / 2 + 0.16, 0, WC[1]); dg.rotation.y = Math.PI / 2; scene.add(dg);
   box(0.92, 2.15, 0.05, M('#4a3a2c', 0.7), 0, 1.075, 0, dg); box(0.05, 0.05, 0.12, M('#a8844f', 0.4, 1), 0.36, 1.05, 0.05, dg, false);
   const wcs = canvasTex(128, 64, (c, w, h) => { c.fillStyle = '#16120e'; c.fillRect(0, 0, w, h); c.fillStyle = '#e7c98f'; c.font = '600 34px Helvetica'; c.textAlign = 'center'; c.fillText('WC', w / 2, 44); });
   const s = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.15), new THREE.MeshStandardMaterial({ map: wcs, roughness: 0.6 })); s.position.set(0, 2.32, 0.03); dg.add(s); }
@@ -3209,6 +3262,7 @@ function flight(p, target, color) {
 const kpiEl = (re) => [...document.querySelectorAll('.cc-kpi')].find((b) => re.test(b.textContent));
 function applyData() {
   if (data) CC.update(data);   // the panels don't wait for the 3D crew to load
+  if (data) drawWins();
   if (!data || !base) return;
   const crew = data.crew || [];
   for (const a of crew) if (NAMES[a.id]) a.name = NAMES[a.id];
@@ -3577,6 +3631,7 @@ labels.domElement.addEventListener('pointerup', (e) => {
       if (c.z > 1) continue; const px = (c.x + 1) / 2 * innerWidth, py = (1 - c.y) / 2 * innerHeight, r = Math.max(14, Math.abs(top.y - c.y) / 2 * innerHeight * 1.1), dd = Math.hypot(px - e.clientX, py - e.clientY);
       if (dd < r && dd < bd) { bd = dd; best = d; } }
     if (best) { dogTrick(best); return; } }
+  if (WINS.mesh && ray.intersectObject(WINS.mesh, false).length) { if (flat.on) setFlat(false); fly(new THREE.Vector3(-W / 2 + 4.6, 1.95, -2.95), new THREE.Vector3(-W / 2, 1.95, -2.95), 1400, 0, true); return; }   // tap the wins board to read it
   const hit = ray.intersectObjects(pickables, false).find((h) => h.object.userData.agent);
   if (hit) showPanel(hit.object.userData.agent); else $('panel').classList.remove('show');
 });
@@ -3937,6 +3992,11 @@ if (hash.has('demo')) {
     { id: 'j5', agent: 'growth', title: 'Plan February open house posts', status: 'open', due: dd(2) },
     { id: 'j6', agent: 'kay', title: 'KAY OneDrive folder plan', status: 'open', due: dd(4) },
     { id: 'j7', agent: 'mail', title: 'Hourly mail sweep', status: 'done', done_at: at(20) },
+    { id: 'j8', agent: 'nakh', title: 'Sent the January intake reminders', status: 'done', done_at: at(60 * 26) },
+    { id: 'j9', agent: 'money', title: 'Matched November card statement', status: 'done', done_at: at(60 * 50) },
+    { id: 'j10', agent: 'home', title: 'Booked the furnace service', status: 'done', done_at: at(60 * 5) },
+    { id: 'j11', agent: 'kay', title: 'KAY folder plan drafted', status: 'done', done_at: at(90) },
+    { id: 'j12', agent: 'nakh', title: 'Updated the class list for Cohort 4', status: 'done', done_at: at(60 * 30) },
   ];
   const EVENTS = [
     { id: 'e1', at: at(2), agent: 'money', type: 'finished', text: 'Filed 3 receipts' },
