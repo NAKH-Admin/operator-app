@@ -117,20 +117,24 @@ export function buildCity({ scene, renderer, sun, hemi, hash, W = 48, D = 32 }) 
   const NIGHT = { top: C('#04060d'), mid: C('#0b1224'), hor: C('#1d2640'), glow: C('#334466'), fog: C('#151b2c') };
   const sunBase = sun ? sun.intensity : 2.6, sunCol = sun ? sun.color.clone() : null, hemiBase = hemi ? hemi.intensity : 0.4;
   const pin = hash && hash.get('tod') != null ? parseFloat(hash.get('tod')) : null;
+  // weather (app/weather.js): cloud 0..1 greys the sky and dims the sun, haze 0..1 pulls the fog in (snow, rain)
+  const WXK = { cloud: 0, haze: 0 }, GREY = { top: C('#6b7480'), mid: C('#8c949e'), hor: C('#aab1b8'), glow: C('#c4c8cc'), fog: C('#9ea5ad') };
   function update() {
     const now = new Date(), e = pin != null ? pinnedElevation(pin) : sunElevation(now);
     const dayK = smooth(-2, 14, e), goldK = 1 - Math.abs(smooth(-8, 10, e) * 2 - 1), nightK = 1 - smooth(-10, 2, e);
     const pick = (k) => mixC(mixC(NIGHT[k], GOLD[k], smooth(-10, 0, e)), DAY[k], dayK);
-    for (const k of ['top', 'mid', 'hor', 'glow']) skyU[k].value.copy(pick(k)).lerp(GOLD[k], goldK * 0.5 * (k === 'hor' || k === 'glow' ? 1 : 0.4));
-    fog.color.copy(pick('fog')).lerp(GOLD.fog, goldK * 0.3);
+    const gk = WXK.cloud * 0.75 * (1 - nightK * 0.7), gc = (k) => GREY[k].clone().multiplyScalar(0.25 + 0.75 * dayK);
+    for (const k of ['top', 'mid', 'hor', 'glow']) skyU[k].value.copy(pick(k)).lerp(GOLD[k], goldK * 0.5 * (1 - WXK.cloud) * (k === 'hor' || k === 'glow' ? 1 : 0.4)).lerp(gc(k), gk);
+    fog.color.copy(pick('fog')).lerp(GOLD.fog, goldK * 0.3 * (1 - WXK.cloud)).lerp(gc('fog'), gk);
+    fog.near = 300 - 180 * WXK.haze; fog.far = 2300 - 900 * WXK.haze;
     skyU.sunDir.value.set(0.55, Math.sin(Math.max(e, -6) * Math.PI / 180) + 0.02, -0.83).normalize();
     skyU.night.value = nightK;
     night.value = 0.25 + 0.75 * nightK; dayU.value = 0.25 + 0.75 * smooth(-6, 8, e); litK.value = 0.08 + 0.5 * smooth(-4, 6, -e + 6);
     streetM.line.opacity = 0.35 * nightK;
-    if (sun) { sun.intensity = sunBase * (0.15 + 0.85 * smooth(-4, 10, e)); sun.color.copy(sunCol).lerp(C('#fff3e2'), dayK * 0.85).lerp(C('#8fa6d6'), nightK * 0.8); }
+    if (sun) { sun.intensity = sunBase * (0.15 + 0.85 * smooth(-4, 10, e)) * (1 - 0.65 * WXK.cloud); sun.color.copy(sunCol).lerp(C('#fff3e2'), dayK * 0.85).lerp(C('#8fa6d6'), nightK * 0.8); }
     if (hemi) hemi.intensity = hemiBase * (0.7 + 0.5 * dayK);
     renderer.toneMappingExposure = 1.0 + dayK * 0.05;
   }
   update(); setInterval(update, 60000);
-  return { update, sunElevation };
+  return { update, sunElevation, setWeather: (cloud, haze) => { WXK.cloud = cloud; WXK.haze = haze; update(); } };
 }

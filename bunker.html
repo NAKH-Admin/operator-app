@@ -22,6 +22,7 @@
   .tag .n { display: inline-flex; align-items: center; gap: 6px; font: 600 12px -apple-system, sans-serif; color: #f4f2ec; background: rgba(12,12,16,.72);
     border: 1px solid rgba(255,255,255,.08); padding: 4px 9px; border-radius: 99px; backdrop-filter: blur(6px); }
   .tag .n i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+  .tag.asking .b { animation: askb 1.2s ease-in-out infinite; transform-origin: center; } @keyframes askb { 50% { transform: scale(1.45); box-shadow: 0 0 10px 3px #ef8a80; } }
   .tag .b { display: inline-block; min-width: 16px; padding: 0 5px; border-radius: 99px; background: #ef8a80; color: #0a0a0c; font: 700 10px/16px -apple-system, sans-serif; }
   .tag .t { margin-top: 4px; font: 12px -apple-system, sans-serif; color: #1a1408; padding: 4px 9px; border-radius: 10px; display: inline-block; max-width: 220px;
     overflow: hidden; text-overflow: ellipsis; }
@@ -106,6 +107,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { buildHQ } from './hq.js';
 import { buildCity } from './nyc.js';
+import { startWeather } from './weather.js';
 import { createCC } from './cc.js';
 
 const CONFIG = { supabaseUrl: 'https://iptujnpsapezqyetredr.supabase.co', publishableKey: 'sb_publishable_f5HbvKgYe9P6sp2QAEuL7w_xQO7VN4K' };
@@ -488,6 +490,7 @@ function buildPod(o, c) {
   POD.glass ||= new THREE.MeshPhysicalMaterial({ color: '#cfe6ff', roughness: 0.08, metalness: 0, transmission: 0, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false });
   POD.desk ||= new THREE.MeshPhysicalMaterial({ color: '#2a2d33', roughness: 0.35, metalness: 0.2, clearcoat: 0.6, clearcoatRoughness: 0.2 });
   const col = c.color, glowM = new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(1.6) });
+  POD.glow ||= {}; POD.glow[o.id] = glowM;
   const half = (POD_W / 2) / RING_R, a0 = o.phi - half, a1 = o.phi + half, at = o.at, R = RING_R;
   // the raised floor, a fine glowing edge along its open side
   slab(R - 1.45, R + 1.05, a0, a1, 0, 0.035, POD.dark);
@@ -519,9 +522,12 @@ function buildPod(o, c) {
     POD.holoTex ||= ((draw) => { const cv = document.createElement('canvas'); cv.width = 256; cv.height = 160; draw(cv.getContext('2d'), 256, 160); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; })((g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 3; g.strokeRect(3, 3, w - 6, h - 6);
       g.fillStyle = 'rgba(255,255,255,.75)'; g.fillRect(14, 14, 90, 8); for (let i = 0; i < 7; i++) g.fillRect(14, 34 + i * 14, 40 + ((i * 53) % 120), 4); g.fillStyle = 'rgba(255,255,255,.45)'; g.fillRect(170, 34, 72, 50);
       g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 2; g.beginPath(); for (let x = 0; x <= 110; x += 10) g.lineTo(140 + x, 140 - Math.abs(Math.sin(x * 0.07)) * 34 - x * 0.2); g.stroke(); });
-    const holoM = (k) => new THREE.MeshBasicMaterial({ map: POD.holoTex, color: new THREE.Color(col).multiplyScalar(k), transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    POD.holo ||= {}; POD.holo[o.id] ||= [holoM(0.35), holoM(1.25)];
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.36), POD.holo[o.id][0]); m.rotation.y = Math.PI; m.userData.holo = POD.holo[o.id];
+    // each monitor has its own canvas: the generic pattern until there's real work to show (podScreens draws it)
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 320; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    { const g = cv.getContext('2d'); g.drawImage(POD.holoTex.image, 0, 0, 512, 320); }
+    const holoM = (k) => new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(col).multiplyScalar(k), transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const pair = [holoM(0.35), holoM(1.25)];
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.36), pair[0]); m.rotation.y = Math.PI; m.userData.holo = pair; m.userData.cv = cv; m.userData.tex = tex; m.userData.side = s;
     m.position.set(0, DESK_Y + 0.29, 0); mg.add(m); mons.push(m);
     const bar = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.012, 0.03), glowM); bar.position.set(0, DESK_Y + 0.1, 0); mg.add(bar);
     box(0.02, 0.09, 0.02, POD.dark, 0, DESK_Y + 0.045, 0, mg); box(0.14, 0.008, 0.08, POD.dark, 0, DESK_Y + 0.004, 0, mg);
@@ -705,6 +711,61 @@ function agentScreen(ws, a, on) {
     g.fillStyle = '#8d8b86'; g.font = '600 24px -apple-system, Helvetica'; g.fillText(lab, x + 26, y + 164); });
   u.tex.needsUpdate = true; u.mat.emissiveIntensity = on ? 0.95 : 0.45; ws.material = u.on;
 }
+// the desk monitors show the real work: the left one what they're on right now, the right one their open jobs
+function podScreens(a, on) {
+  const ms = [].concat(monitors[a.id] || []).filter((m) => m && m.userData.cv); if (!ms.length) return;
+  const jobs = (data?.jobs || []).filter((j) => j.agent === a.id && j.status !== 'done').slice(0, 4);
+  const key = [on, a.doing, jobs.map((j) => j.id + j.status + (j.progress || '')).join(',')].join('|');
+  for (const m of ms) {
+    if (m.userData.key === key) continue; m.userData.key = key;
+    const g = m.userData.cv.getContext('2d'), W = 512, H = 320; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.textBaseline = 'top';
+    g.setTransform(-1, 0, 0, 1, W, 0);   // the screens are read from the core side (you), so draw them mirrored
+    const wrap = (txt, x, y, w, lh, max) => { const words = String(txt || '').replace(/\s+/g, ' ').split(' '); let line = '', n = 0;
+      for (const wd of words) { if (g.measureText(line + ' ' + wd).width > w && line) { g.fillText(line, x, y + n * lh); line = wd; if (++n >= max) return; } else line = line ? line + ' ' + wd : wd; }
+      if (line && n < max) g.fillText(line, x, y + n * lh); };
+    if (m.userData.side > 0) {   // on your left as you look in: what they're on
+      g.fillStyle = 'rgba(255,255,255,.55)'; g.font = '600 26px -apple-system, Helvetica'; g.fillText(on ? 'NOW' : 'ON BREAK', 28, 26);
+      g.fillStyle = '#fff'; g.font = '600 40px -apple-system, Helvetica'; wrap(on ? (a.doing || 'Working') : 'Back soon', 28, 70, W - 56, 48, 4);
+      if (on) { const t = (Date.now() / 1000) % 1; g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(28, H - 34, W - 56, 6); g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(28, H - 34, (W - 56) * (0.25 + 0.5 * t), 6); }
+    } else {
+      g.fillStyle = 'rgba(255,255,255,.55)'; g.font = '600 26px -apple-system, Helvetica'; g.fillText(jobs.length ? 'OPEN JOBS' : 'NO OPEN JOBS', 28, 26);
+      jobs.forEach((j, i) => { const y = 72 + i * 60; g.fillStyle = j.status === 'waiting' ? 'rgba(255,255,255,.45)' : '#fff'; g.beginPath(); g.arc(38, y + 15, 7, 0, 7); g.fill();
+        g.font = '500 28px -apple-system, Helvetica'; let t = j.title || ''; while (t && g.measureText(t).width > W - 90) t = t.slice(0, -2); if (t !== j.title) t += '…'; g.fillText(t, 56, y);
+        g.fillStyle = 'rgba(255,255,255,.5)'; g.font = '400 20px -apple-system, Helvetica'; g.fillText(j.status === 'waiting' ? 'waiting on ' + (j.waiting_on || 'someone') : (j.progress || 'open'), 56, y + 32); });
+    }
+    m.userData.tex.needsUpdate = true;
+  }
+}
+// where someone stands when they need you: a row at the front of the Reactor, facing out (toward you)
+const ASK_SPOTS = [[-1.2, 5.7], [0, 5.9], [1.2, 5.7], [-2.4, 5.3], [2.4, 5.3], [-3.5, 4.7], [3.5, 4.7]];
+function askSpot(p) { const taken = new Set(Object.values(people).filter((q) => q !== p && q.goal === 'ask').map((q) => q.askI));
+  for (let i = 0; i < ASK_SPOTS.length; i++) if (!taken.has(i)) { p.askI = i; return ASK_SPOTS[i]; } p.askI = -1; return [0, 6.4]; }
+function startAsk(p, cards) {
+  if (lineup || !p.model) return;
+  if (p.sitting) stand(p); else if (p.human && (p.zen || p.anchor)) leaveSeat(p);
+  if (p.human) { endActivity(p); p.hobby = null; }
+  const [x, z] = askSpot(p); p.goal = 'ask'; p.askCards = cards; p.back = performance.now() + 120000; p.nextWander = Infinity;
+  p.askGo = [x, z]; p.el.classList.add('asking');   // walks once they've stepped out of the seat
+}
+function endAsk(p, now) { p.el.classList.remove('asking'); p.askI = undefined; p.goal = p.state === 'working' ? 'desk' : 'break'; if (p.state === 'working') goTo(p, deskSpot(p.id), deskFace(p.id)); else p.nextWander = now; }
+// night (10 pm to 6 am, Edmonton): the lights come down, whoever has nothing running goes home by the lifts one by one,
+// Warden stays at his desk on watch, and anyone with a real job running stays at it
+const isNight = () => { const h = dogHour(); return h >= 22 || h < 6; };
+const onDuty = (p) => p.state === 'working' || (p.id === 'guardian' && isNight());
+const LIFT_AT = [-W / 2 + 1.1, 1.6];
+function goHome(p) { if (p.sitting) stand(p); else if (p.zen || p.anchor) leaveSeat(p); endActivity(p); p.hobby = null; p.goal = 'home'; p.nextWander = Infinity; p.homeGo = true; }
+function backFromHome(p, now) { p.home = false; p.away = false; p.model.visible = true; p.model.position.set(LIFT_AT[0], 0, LIFT_AT[1]); p.goal = 'break'; p.nextWander = now + 500; }
+const NIGHT = { k: 0, env: null, key: null };
+function stepNight(dt) { const want = isNight() ? 1 : 0; NIGHT.k += (want - NIGHT.k) * Math.min(1, dt * 0.4);
+  if (NIGHT.env == null) { NIGHT.env = HQ ? 0.5 : (scene.environmentIntensity ?? 1); NIGHT.key = key.intensity; }
+  scene.environmentIntensity = NIGHT.env * (1 - 0.5 * NIGHT.k); key.intensity = NIGHT.key * (1 - 0.6 * NIGHT.k); }
+// Mira's pod lights up when she finishes money work (payments themselves once the operator makes them)
+const PULSE = {};
+function pulsePod(id) { PULSE[id] = performance.now(); }
+function stepPulse(now) { for (const [id, t0] of Object.entries(PULSE)) { const m = POD.glow && POD.glow[id]; if (!m) continue; const k = (now - t0) / 3000;
+  if (!m.userData.base) m.userData.base = m.color.clone();
+  if (k >= 1) { m.color.copy(m.userData.base); delete PULSE[id]; continue; }
+  m.color.copy(m.userData.base).multiplyScalar(1 + 2.2 * Math.sin(k * Math.PI) * (0.6 + 0.4 * Math.cos(k * Math.PI * 6))); } }
 function artTexture(seed) {
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 192; const g = cv.getContext('2d');
   const pal = [['#0e1a2b', '#d8b46a', '#e9e2d0'], ['#1b1b1f', '#7fd6ff', '#f0f0f0'], ['#2a1a14', '#ef8a80', '#f2c66d'], ['#0f1f17', '#a6e3a1', '#dfe8d9'], ['#1a1430', '#c9a4ff', '#ff9bd2']][seed % 5];
@@ -819,7 +880,8 @@ if (STYLE === 'prairie') {
 }
 
 let hqUpdate = null;
-if (HQ) queueMicrotask(() => { CITY = buildCity({ scene, renderer, sun, hemi, hash, W, D }); });
+let WX = null;
+if (HQ) queueMicrotask(() => { CITY = buildCity({ scene, renderer, sun, hemi, hash, W, D }); WX = startWeather({ scene, hash, W, D, city: CITY, low: LOW }); if (hash.has('debug')) window.__WX = WX; });
 let CITY = null;
 if (HQ) hqUpdate = buildHQ({ DESK_Y, scene, renderer, mat, box, cyl, lamp, M, OFFICES, CREW, OW, OD, W, D, BR, K, L, Q, deferred, bookshelf, art, sun, roomLabel, H, monitors, HOB_AT, camera, loose: makeLoose });
 
@@ -2363,7 +2425,7 @@ const rngFor = (id) => { let s = ([...id].reduce((a, c) => (a * 31 + c.charCodeA
 const WEIGHTS = { hobby: 30, games: 18, coffee: 11, chat: 11, zen: 7, lounge: 6, window: 6, watch: 5, away: 4 };
 const TWEAK = { systems: { patio: 18, games: 20, lounge: 9 }, coach: { patio: 4, games: 22 }, ssk: { hobby: 38, zen: 20, games: 5, chat: 6 }, home: { hobby: 48, games: 5 }, chief: { hobby: 18, chat: 16, window: 9 }, mail: { hobby: 36, coffee: 6 }, growth: { chat: 20, games: 26, lounge: 14 }, kay: { chat: 14, window: 8 }, guardian: { patrol: 34, games: 4, lounge: 3 }, properties: { fix: 28, hobby: 26 }, money: { coffee: 14, games: 10 }, nakh: { chat: 20, coffee: 12 } };
 const DUR = { patrol: [40, 80], fix: [25, 55], hobby: [45, 120], games: [40, 95], coffee: [18, 40], chat: [25, 60], zen: [40, 90], lounge: [30, 70], window: [15, 35], watch: [18, 40], away: [25, 50], patio: [50, 100] };
-const busyHuman = (q) => !q || q.sitting || q.state !== 'idle' || q.away || q.activity === 'chat' || q.gameId || q.goal === 'handoff';
+const busyHuman = (q) => !q || q.sitting || q.state !== 'idle' || q.away || q.activity === 'chat' || q.gameId || q.goal === 'handoff' || q.goal === 'ask';
 function endActivity(p) {
   if (p.gameId) { const G = GAMES[p.gameId]; if (G) { G.players = G.players.filter((x) => x !== p); G.playing = G.players.filter((x) => x.gameArrived).length; } if (p.gameSeat) leaveSeat(p); p.gameId = null; p.gameSlot = null; p.gameArrived = false; p.gamePose = null; p.gameSeat = false; }
   if (p.away) { p.away = false; p.model.visible = true; }
@@ -2452,6 +2514,7 @@ function arrive(p) {
   }
   if (p.goal === 'chat') { const q = p.partner; if (q) p.model.rotation.y = Math.atan2(q.model.position.x - p.model.position.x, q.model.position.z - p.model.position.z); play(p, 'talk'); return; }
   if (p.goal === 'away') { p.away = true; p.model.visible = false; return; }
+  if (p.goal === 'home') { p.away = true; p.home = true; p.model.visible = false; return; }
   if (p.goal === 'fix') { play(p, 'work'); return; }
   if (p.goal === 'watch') { const G = GAMES[p.watching]; if (G) p.model.rotation.y = Math.atan2(G.center[0] - p.model.position.x, G.center[1] - p.model.position.z); play(p, 'idle'); return; }
   play(p, 'idle');
@@ -2644,7 +2707,7 @@ function leaveSeat(p) {
 function finishPath(p) {
   if (p.faceAt !== null) p.turnTo = p.faceAt;
   if (p.human) arrive(p); else play(p, 'idle');
-  if (p.goal === 'desk' && p.state === 'working' && CREW[p.id].chair) sit(p);
+  if (p.goal === 'desk' && onDuty(p) && CREW[p.id].chair) sit(p);
 }
 // shared standing spots: never the same patch of floor as anyone else (where they stand, or where they're headed)
 function reserveSpot(p, xz, partner = null) {
@@ -2777,11 +2840,28 @@ window.__facingCheck = () => {
 const navPath = (from, xz) => (NAV && NAV.ready ? NAV.route(from.x, from.z, xz[0], xz[1]) : null) || [new THREE.Vector3(xz[0], 0, xz[1])];
 
 // dogs: home is the Den; out of it they follow someone, nap in the zen garden, watch a game or wander
+// the dogs' day, by the hour in Edmonton (#tod pins it): asleep at night, an afternoon nap, zoomies before dinner
+const dogHour = () => { const pin = hash.get('tod'); if (pin != null) return parseFloat(pin); const n = new Date(); return n.getHours() + n.getMinutes() / 60; };
+const dogBed = (d) => { const b = DEN.beds[d.name] || [DEN.at[0], DEN.at[1], 0]; d.nap = true; d.inBed = true; d.bedFace = b[2]; return [b[0], b[1]]; };
+// when you open the Bunker the dogs trot up to the front of the Reactor to say hi (not at night: they stay asleep)
+const GREET_AT = [[-2.1, 7.4], [-0.7, 7.7], [0.7, 7.7], [2.1, 7.4]];
+function dogsGreet() {
+  const h = dogHour(); if (h >= 22 || h < 6) return;
+  dogs.forEach((d, i) => { if (!d.mdl || d.posed) return; d.trick = null; d.follow = null; d.inBed = false; d.nap = false; d.lying = false; d.greet = true; d.zoom = false;
+    d.target = GREET_AT[i % GREET_AT.length].slice(); d.path = navPath(d.g.position, d.target); d.replan = performance.now() + 1500; d.rest = 0; });
+}
+// tap a dog: it flops down and rolls over onto its back for a belly rub
+function dogTrick(d) { if (!d.mdl || d.posed) return; d.target = null; d.path = null; d.follow = null; d.greet = false; d.zoom = false; d.inBed = false;
+  d.lying = true; d.lieKind = 'down'; d.trick = { t0: performance.now() }; d.rest = performance.now() + 7000; }
 function dogTarget(d) {
+  d.greet = false; d.zoom = false;
+  { const h = dogHour();
+    if ((h >= 22 || h < 6) || (h >= 13.5 && h < 15.5 && Math.random() < 0.85)) return dogBed(d);
+    if (h >= 17.5 && h < 18.75 && Math.random() < 0.55) { d.nap = false; d.follow = null; d.inBed = false; d.zoom = true; const a = Math.random() * Math.PI * 2, rr = 7.3 + Math.random() * 1.2; return [Math.cos(a) * rr, Math.sin(a) * rr]; } }
   const r = Math.random(), ids = Object.keys(people).filter((k) => people[k].model.visible);
   d.nap = false; d.follow = null; d.inBed = false;
   if (PHYS.dogBall && Math.random() < 0.12) { const v = PHYS.dogBall.translation(); d.chase = 3; return [v.x, v.z]; }
-  if (HOB_AT.dogGrass && Math.random() < 0.16) { const [x0, x1, z0, z1] = HOB_AT.dogGrass; d.nap = Math.random() < 0.5; return [x0 + Math.random() * (x1 - x0), z0 + Math.random() * (z1 - z0)]; }   // out the dog flap to their grass
+  if (HOB_AT.dogGrass && (!WX || !WX.dogsOut || WX.dogsOut()) && Math.random() < 0.16) { const [x0, x1, z0, z1] = HOB_AT.dogGrass; d.nap = Math.random() < 0.5; return [x0 + Math.random() * (x1 - x0), z0 + Math.random() * (z1 - z0)]; }   // out the dog flap to their grass
   if (r < 0.56) { const b = DEN.beds[d.name] || [DEN.at[0], DEN.at[1], 0]; d.nap = true; d.inBed = true; d.bedFace = b[2]; return [b[0], b[1]]; }
   if (r < 0.69 && ids.length) { const p = people[ids[Math.floor(Math.random() * ids.length)]]; d.follow = p; return [p.model.position.x + 0.8, p.model.position.z + 0.6]; }
   if (r < 0.77 && ZEN.seats.length) { d.nap = true; const s = ZEN.seats[Math.floor(Math.random() * ZEN.seats.length)]; return [s.at[0] + Math.sin(s.face) * 0.9 + (Math.random() - .5) * 0.4, s.at[1] + Math.cos(s.face) * 0.9 + (Math.random() - .5) * 0.4]; }
@@ -3037,13 +3117,13 @@ function dogAct(dog, name, fade = 0.3, timeScale = 1) {
 const _q = new THREE.Quaternion(), _ax = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 // lying down the way dogs really do (a "down": belly on the floor, front legs out in front, back legs folded under).
 // The models only have a Death roll, so the pose is built on top of the head-low idle by bending the leg bones.
-const LIE = { drop: 0.47, side: { roll: 1.45, bones: { FrontUpperLegL: ['x', -0.45], FrontUpperLegR: ['x', -0.3], FrontLowerLegL: ['x', 0.6], FrontLowerLegR: ['x', 0.45], BackLegL: ['x', -0.35], BackLegR: ['x', -0.2], BackUpperLegL: ['x', 0.55], BackUpperLegR: ['x', 0.4] } }, curl: { roll: 0.45, bones: {}, pitch: { Neck1: -0.5, Neck2: -0.05, Head: 0.7 }, yaw: { Torso: 0.5, Torso2: 0.5, Torso3: 0.5, Neck1: 0.6, Neck2: 0.5, Head: 0.45, Tail1: -0.6, Tail2: -0.6, Tail3: -0.55, Tail4: -0.45 } }, bones: { FrontUpperLegL: ['x', -1.35], FrontUpperLegR: ['x', -1.35], FrontLowerLegL: ['x', -0.7], FrontLowerLegR: ['x', -0.7], BackLegL: ['x', -0.75], BackLegR: ['x', -0.75], BackUpperLegL: ['x', 1.1], BackUpperLegR: ['x', 1.1], BackLowerLegL: ['x', -0.9], BackLowerLegR: ['x', -0.9] } };
+const LIE = { belly: { FrontUpperLegL: ['x', -0.9], FrontUpperLegR: ['x', -0.75], FrontLowerLegL: ['x', 1.5], FrontLowerLegR: ['x', 1.35], BackLegL: ['x', -0.7], BackLegR: ['x', -0.55], BackUpperLegL: ['x', 0.9], BackUpperLegR: ['x', 0.75], BackLowerLegL: ['x', -0.8], BackLowerLegR: ['x', -0.7] }, drop: 0.47, side: { roll: 1.45, bones: { FrontUpperLegL: ['x', -0.45], FrontUpperLegR: ['x', -0.3], FrontLowerLegL: ['x', 0.6], FrontLowerLegR: ['x', 0.45], BackLegL: ['x', -0.35], BackLegR: ['x', -0.2], BackUpperLegL: ['x', 0.55], BackUpperLegR: ['x', 0.4] } }, curl: { roll: 0.45, bones: {}, pitch: { Neck1: -0.5, Neck2: -0.05, Head: 0.7 }, yaw: { Torso: 0.5, Torso2: 0.5, Torso3: 0.5, Neck1: 0.6, Neck2: 0.5, Head: 0.45, Tail1: -0.6, Tail2: -0.6, Tail3: -0.55, Tail4: -0.45 } }, bones: { FrontUpperLegL: ['x', -1.35], FrontUpperLegR: ['x', -1.35], FrontLowerLegL: ['x', -0.7], FrontLowerLegR: ['x', -0.7], BackLegL: ['x', -0.75], BackLegR: ['x', -0.75], BackUpperLegL: ['x', 1.1], BackUpperLegR: ['x', 1.1], BackLowerLegL: ['x', -0.9], BackLowerLegR: ['x', -0.9] } };
 const _lw = new THREE.Vector3();
 if (hash.has('debug')) window.__LIE = LIE;
 // three ways to lie: 'down' (the sphinx), 'side' (flopped over, legs loose) and 'curl' (a ball, nose to tail)
 function liePose(dog, k) {
   const B = dog.mdl.bones, kind = dog.lieKind || 'down';
-  const sets = kind === 'side' ? [LIE.side.bones] : kind === 'curl' ? [LIE.bones, LIE.curl.bones] : [LIE.bones];
+  const sets = kind === 'side' ? [LIE.side.bones] : kind === 'curl' ? [LIE.bones, LIE.curl.bones] : kind === 'belly' ? [LIE.belly] : [LIE.bones];
   for (const set of sets) for (const [n, [ax, a]] of Object.entries(set)) { const b = B[n]; if (b && a) b.quaternion.multiply(_q.setFromAxisAngle(_ax[ax], a * k)); }
   // the curl bends the spine round the dog's own up axis (the bones' local axes twist along the back), head and tail meeting
   if (kind === 'curl') {
@@ -3142,13 +3222,15 @@ function applyData() {
     p.state = a.state === 'working' ? 'working' : 'idle';
     { const col = (CREW[a.id] && CREW[a.id].color) || '#d8b46a', nr = document.getElementById('cc-needs');
       if (p.seen && was === 'working' && p.state === 'idle') flight(p, kpiEl(/done today/i), col);
-      if (p.lastCards !== undefined && (a.open_cards || 0) > p.lastCards) flight(p, nr && !nr.classList.contains('shut') ? nr.querySelector('header') : kpiEl(/needs you/i), col);
+      if (p.lastCards !== undefined && (a.open_cards || 0) > p.lastCards) { flight(p, nr && !nr.classList.contains('shut') ? nr.querySelector('header') : kpiEl(/needs you/i), col); startAsk(p, a.open_cards || 0); }
+      if (p.goal === 'ask' && (a.open_cards || 0) < (p.askCards || 0)) p.back = 0;   // you answered: back to work
       p.lastCards = a.open_cards || 0; p.seen = true; }
     const b = p.el.querySelector('.b'); b.style.display = a.open_cards ? 'inline-block' : 'none'; b.textContent = a.open_cards || '';
     const t = p.el.querySelector('.t');
     if (p.state === 'working') { t.style.display = 'inline-block'; t.textContent = (a.doing || 'Working').replace(/\s+/g, ' '); } else t.style.display = 'none';
     for (const m of [].concat(monitors[a.id])) { if (m.userData.holo) m.material = m.userData.holo[p.state === 'working' ? 1 : 0]; else if (Array.isArray(m.material)) m.material[5] = p.state === 'working' ? mat.screenOn : mat.screen; else m.material = p.state === 'working' ? mat.screenOn : mat.screen; }
     if (wallScreens[a.id]) agentScreen(wallScreens[a.id], a, p.state === 'working');
+    podScreens(a, p.state === 'working');
     if (lineup) { p.state = 'idle'; t.style.display = 'none'; continue; }
     // work means: in your own office, at your desk. Finish the current motion (<= 1.5 s), then the enforcer walks them back.
     if (p.state === 'working' && was !== 'working') { const now = performance.now(); p.workSince = now; p.workAt = now + ((p.hobby || p.gameId || p.activity || p.zen) ? 1500 : 0); p.lingerUntil = 0; }
@@ -3156,6 +3238,7 @@ function applyData() {
   }
   // a hand off: the sender walks over to the other desk, then heads back
   const byName = { ...OLD_NAMES, ...Object.fromEntries(crew.map((a) => [a.name.toLowerCase(), a.id])) };
+  for (const e of (data.events || []).filter((e) => e.agent === 'money' && e.type === 'finished' && Date.now() - new Date(e.at) < 120e3)) { if (seenHandoffs.has('m' + e.id)) continue; seenHandoffs.add('m' + e.id); pulsePod('money'); }
   for (const e of (data.events || []).filter((e) => e.type === 'handoff' && Date.now() - new Date(e.at) < 120e3)) {
     if (seenHandoffs.has(e.id)) continue; seenHandoffs.add(e.id);
     const m = /^to (\w+)/i.exec(e.text); const to = m && byName[m[1].toLowerCase()]; const p = people[e.agent];
@@ -3211,8 +3294,9 @@ function persona(p, t) {
 }
 // working agents belong at their own desk (Hermes: the Mailroom desk, Arc: the command desk). Nothing else while working.
 function enforceWork(p, now) {
-  if (p.state !== 'working' || lineup || p.sitting || p.settle) return;
+  if (!onDuty(p) || lineup || p.sitting || p.settle) return;
   if (now < (p.workAt || 0)) return;
+  if (p.goal === 'ask' && now < p.back) return;
   if (p.nextEnforce && now < p.nextEnforce) return; p.nextEnforce = now + 700;
   const [dx, dz] = deskSpot(p.id), dist = Math.hypot(p.model.position.x - dx, p.model.position.z - dz);
   const headed = p.goal === 'desk' && p.path.length && p.dest && Math.hypot(p.dest[0] - dx, p.dest[1] - dz) < 0.3;
@@ -3226,9 +3310,14 @@ function stepPerson(p, dt, now) {
   // Echo's satchel comes off while he sits (a rigid strap can't follow a seated body without cutting through it)
   if (p.gear && p.bagSat !== !!p.sitting) { p.bagSat = !!p.sitting; for (const o of p.gear) if (o.userData.sitHide) o.visible = !p.bagSat; }
   if (p.settle) { stepSettle(p, dt, now); return; }
+  if (p.home && (!isNight() || p.state === 'working')) backFromHome(p, now);
+  if (p.homeGo && p.goal === 'home') { goTo(p, LIFT_AT, -Math.PI / 2); p.homeGo = false; }
+  if (p.askGo && p.goal === 'ask') { goTo(p, p.askGo, 0); p.askGo = null; }
+  if (p.goal === 'ask' && now > p.back) endAsk(p, now);
+  else if (p.goal !== 'ask' && p.el.classList.contains('asking')) p.el.classList.remove('asking');
   enforceWork(p, now);
   if (p.sitting) {
-    if (p.state !== 'working' && now > (p.lingerUntil || 0)) { stand(p); p.nextWander = now + 1500; }
+    if (!onDuty(p) && now > (p.lingerUntil || 0)) { stand(p); p.nextWander = now + 1500; }
     else if (p.state !== 'working') { if (p.human) { mix(p, dt); relaxHands(p); if (p.mixed) typeAtDesk(p, now / 1000 + p.id.length); } else poseSitting(p, now / 1000 + p.id.length); return; }
     else if (p.human) { mix(p, dt); relaxHands(p); if (p.mixed) typeAtDesk(p, now / 1000 + p.id.length); return; }
     else { poseSitting(p, now / 1000 + p.id.length); return; }
@@ -3265,8 +3354,10 @@ function stepPerson(p, dt, now) {
   }
   if (p.turnTo != null) { let dr = p.turnTo - p.model.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); p.model.rotation.y += dr * Math.min(1, dt * 3); if (Math.abs(dr) < 0.01) p.turnTo = null; }
   if (p.goal === 'handoff' && now > p.back) { p.goal = p.state === 'working' ? 'desk' : 'break'; if (p.state === 'working') goTo(p, deskSpot(p.id), deskFace(p.id)); else p.nextWander = now; }
-  if (p.human && !lineup && p.state !== 'working') idleLife(p, now);
+  if (p.human && !lineup && p.state !== 'working' && p.goal !== 'ask') idleLife(p, now);
   if (p.state === 'idle' && now > p.nextWander) {
+    if (p.human && !lineup && isNight() && !onDuty(p) && p.goal !== 'home' && p.goal !== 'ask') { goHome(p); return; }
+    if (p.human && onDuty(p)) return;
     if (p.human) { if (!lineup) nextActivity(p, now); return; }
     const r = Math.random();
     const list = r < 0.4 ? SPOTS.lounge : r < 0.7 ? SPOTS.kitchen : r < 0.85 ? SPOTS.atrium : SPOTS.boardroom;
@@ -3279,7 +3370,7 @@ const avo = new THREE.Vector3(), stepV = new THREE.Vector3();
 function stepDog(d, dt, now) {
   if (!d.mdl) return stepDogProc(d, dt, now);
   d.phase += dt;
-  const sp = (d.build && d.build.speed) || (d.breed === 'terrier' ? 0.75 : 0.92);
+  const sp = ((d.build && d.build.speed) || (d.breed === 'terrier' ? 0.75 : 0.92)) * (d.zoom ? 2.6 : d.greet ? 1.9 : 1);
   let moving = false;
   if (d.posed) {
     // a still pose for #cam=dogs; &dogt= jumps the clip forward that many seconds
@@ -3299,11 +3390,13 @@ function stepDog(d, dt, now) {
       if (dist < 0.22 && d.path && d.path.length > 1) { d.path.shift(); dist = 1; }
       else if (dist < 0.3 && (!d.path || d.path.length <= 1)) {
         d.target = null; d.follow = null; d.path = null;
-        d.lying = d.inBed ? true : d.nap ? Math.random() < 0.85 : Math.random() < 0.25;
+        d.lying = d.inBed ? true : d.nap ? Math.random() < 0.85 : d.greet ? false : Math.random() < 0.25;
+        if (d.greet) d.g.rotation.y = -Math.PI / 2;   // facing you
+        if (d.zoom) { d.rest = now + 300; d.zoomN = (d.zoomN || 0) + 1; if (d.zoomN % 6) { d.lying = false; } else d.zoom = false; }
         { const r = Math.random(); d.lieKind = d.inBed ? (r < 0.4 ? 'curl' : r < 0.7 ? 'side' : 'down') : (r < 0.55 ? 'down' : r < 0.85 ? 'side' : 'curl'); }
         if (d.inBed) d.g.rotation.y = d.bedFace || 0;
-        d.rest = now + (d.inBed ? 60000 + Math.random() * 90000 : d.nap ? 25000 + Math.random() * 30000 : 5000 + Math.random() * 12000);
-        d.idleKind = Math.random() < 0.5 ? 'Idle' : Math.random() < 0.6 ? 'Idle_2' : 'Idle_2_HeadLow';
+        if (!d.zoom) d.rest = now + (d.inBed ? 60000 + Math.random() * 90000 : d.nap ? 25000 + Math.random() * 30000 : d.greet ? 25000 + Math.random() * 15000 : 5000 + Math.random() * 12000);
+        d.idleKind = d.greet ? 'Idle_2' : Math.random() < 0.5 ? 'Idle' : Math.random() < 0.6 ? 'Idle_2' : 'Idle_2_HeadLow';
       }
       if (d.target && dist >= 0.22) {
         moving = true; d.lying = false;
@@ -3321,7 +3414,8 @@ function stepDog(d, dt, now) {
     // stride cadence follows leg length: a little dog takes quicker steps
     if (!moving && d.vel) d.vel.set(0, 0, 0);
     if (PHYS.dogBall && moving) { const bv = PHYS.dogBall.translation(), dx = bv.x - d.g.position.x, dz = bv.z - d.g.position.z, dd = Math.hypot(dx, dz); if (dd < d.rad + 0.12) { const m = PHYS.dogBall.mass(), f = 1.6 + Math.random() * 1.6; PHYS.dogBall.applyImpulse({ x: dx / dd * m * f, y: m * 0.8, z: dz / dd * m * f }, true); if (d.chase > 0) { d.chase--; d.target = [bv.x + dx / dd * 1.5, bv.z + dz / dd * 1.5]; d.path = navPath(d.g.position, d.target); } } }
-    if (moving) dogAct(d, 'Walk', 0.25, Math.min(2.6, sp / (d.h * 1.5 * ((d.build && d.build.leg) || 1))));
+    if (moving && (d.zoom || d.greet)) dogAct(d, 'Gallop', 0.2, Math.min(1.6, sp / (d.h * 4.2 * ((d.build && d.build.leg) || 1))));
+    else if (moving) dogAct(d, 'Walk', 0.25, Math.min(2.6, sp / (d.h * 1.5 * ((d.build && d.build.leg) || 1))));
     else if (d.lying) dogAct(d, d.lieKind === 'down' ? 'Idle_2_HeadLow' : 'Idle', 0.6, d.lieKind === 'down' ? 0.5 : 0.25);   // settled: head low, slow breathing; liePose folds the legs
     else dogAct(d, d.idleKind || 'Idle', 0.4);
   }
@@ -3342,7 +3436,8 @@ function stepDog(d, dt, now) {
   // each dog settles to its own height: elbows and hocks come to rest on the floor (or the bed's cushion), never in it
   const inner = d.mdl.inner, floorY = bed ? 0.1 : 0;
   if (d.lieDy === undefined) d.lieDy = -LIE.drop * d.h;
-  if (d.lieK > 0.9 && now > (d.lieChk || 0)) {
+  if (d.trick && now - d.trick.t0 > 6200) { d.trick = null; d.lieKind = 'down'; }
+  if (d.lieK > 0.9 && now > (d.lieChk || 0) && !(d.trick && now - d.trick.t0 > 700)) {
     // every so often, find the lowest point of the posed body itself and settle it onto the floor or cushion
     d.lieChk = now + 350;
     if (!d.mdl.sks) { d.mdl.sks = []; d.mdl.inner.traverse((o) => { if (o.isSkinnedMesh) d.mdl.sks.push(o); }); }
@@ -3360,7 +3455,14 @@ function stepDog(d, dt, now) {
   }
   inner.position.y = d.lieK > 0.002 ? d.lieDy * d.lieK : 0;
   inner.rotation.x = (d.lieKind === 'side' ? LIE.side.roll : d.lieKind === 'curl' ? LIE.curl.roll : 0) * d.lieK;
-  inner.position.z = -Math.sin(inner.rotation.x) * 0.32 * d.h;   // rolling over pivots at the feet: slide back so the body stays where it was (in the middle of the bed)
+  inner.position.z = -Math.sin(inner.rotation.x) * 0.32 * d.h;
+  if (d.trick) {   // belly up: roll about the middle of the folded body, legs in the air, a happy wiggle, then roll back
+    const t = (now - d.trick.t0) / 1000, ease = (x) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+    d.lieKind = t > 0.8 && t < 5.3 ? 'belly' : 'down';   // paws curled and back legs bent while belly up
+    const k = ease((t - 0.8) / 0.9) * (1 - ease((t - 4.4) / 0.9)), th = Math.PI * 0.92 * k, c = -d.lieDy * d.lieK + 0.27 * d.h;   // the pivot in the model's own frame: the middle of the lowered body
+    inner.rotation.x = th; inner.position.y = d.lieDy * d.lieK + c * (1 - Math.cos(th)); inner.position.z = -c * Math.sin(th);
+    if (k > 0.5 && mixed) for (const [n, sg] of [['FrontUpperLegL', 1], ['FrontUpperLegR', -1], ['BackUpperLegL', -1], ['BackUpperLegR', 1]]) { const b = d.mdl.bones[n]; if (b) b.quaternion.multiply(_q.setFromAxisAngle(_ax.x, Math.sin(t * 9) * 0.25 * sg * k)); }
+  }   // rolling over pivots at the feet: slide back so the body stays where it was (in the middle of the bed)
 }
 function stepDogProc(d, dt, now) {
   d.phase += dt;
@@ -3408,7 +3510,16 @@ function stepLOD(now) {
   for (const d of LOD.list) { const p = d.obj.position; const on = LOD.near(p.x, p.z, d.r); if (on !== d.on) { d.on = on; d.obj.visible = on; } if (on) shown++; }
   LOD.shown = shown;
 }
+// phones (low quality) run at 30 frames a second: just as smooth to the eye for this, half the battery and heat.
+// #fps shows a small frame rate readout (to check it on the phone itself)
+const FRAME_MIN = LOW && !hash.has('fps60') ? 1000 / 31 : 0; let lastFrame = 0;
+const FPS_EL = hash.has('fps') ? Object.assign(document.body.appendChild(document.createElement('div')), { style: 'position:fixed;left:8px;bottom:8px;z-index:99;font:600 12px -apple-system,sans-serif;color:#7fd1a3;background:rgba(0,0,0,.55);padding:3px 7px;border-radius:6px;pointer-events:none' }) : null;
+let fpsN = 0, fpsAt = 0;
 function loop() {
+  const t0 = performance.now();
+  if (FRAME_MIN && t0 - lastFrame < FRAME_MIN - 2) { requestAnimationFrame(loop); return; }
+  lastFrame = t0;
+  if (FPS_EL) { fpsN++; if (t0 - fpsAt > 1000) { FPS_EL.textContent = `${Math.round(fpsN * 1000 / (t0 - fpsAt))} fps · ${Q} · ${renderer.getPixelRatio().toFixed(2)}x`; fpsN = 0; fpsAt = t0; } }
   const dt = Math.min(clock.getDelta(), 0.05);
   const now = performance.now();
   for (const p of Object.values(people)) stepPerson(p, dt, now);
@@ -3416,6 +3527,9 @@ function loop() {
   crowdCheck();
   stepPhysics(dt);
   stepSteam(dt);
+  stepPulse(now);
+  stepNight(dt);
+  if (WX && WX.step) { WX.step(dt); if (!WX.grass && HOB_AT && HOB_AT.dogGrass) { WX.grass = true; WX.addGrass(HOB_AT.dogGrass); } }
   stepLOD(now);
   if (hqUpdate) hqUpdate(now, dt);
   reactorLight.intensity = 7 + Math.sin(now / 420) * 2.5; beam.material.opacity = (HQ ? 0.03 : 0.07) + Math.sin(now / 420) * (HQ ? 0.012 : 0.035);
@@ -3457,6 +3571,10 @@ labels.domElement.addEventListener('pointerup', (e) => {
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
   ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
+  { let best = null, bd = 1e9; for (const d of dogs) { if (!d.mdl || !d.g.visible) continue; const c = d.g.position.clone(); c.y = d.h * 0.5; const top = c.clone(); top.y += d.h * 0.6; c.project(camera); top.project(camera);
+      if (c.z > 1) continue; const px = (c.x + 1) / 2 * innerWidth, py = (1 - c.y) / 2 * innerHeight, r = Math.max(14, Math.abs(top.y - c.y) / 2 * innerHeight * 1.1), dd = Math.hypot(px - e.clientX, py - e.clientY);
+      if (dd < r && dd < bd) { bd = dd; best = d; } }
+    if (best) { dogTrick(best); return; } }
   const hit = ray.intersectObjects(pickables, false).find((h) => h.object.userData.agent);
   if (hit) showPanel(hit.object.userData.agent); else $('panel').classList.remove('show');
 });
@@ -3506,7 +3624,11 @@ function linkIn() {
   const c = h.get('card'); if (c) CC.showCard(c);
 }
 addEventListener('hashchange', linkIn);
-function crewReady() { if (hash.has('debug')) window.__D = { camera, controls, people, base, renderer, scene, replayIntro, nav: () => NAV, dogs };   // #debug: poke at the scene from the console
+{ let greeted = false, hiddenAt = 0;
+  const tryGreet = () => { if (dogs.length && dogs.every((d) => d.mdl)) { greeted = true; setTimeout(dogsGreet, 1200); } else setTimeout(tryGreet, 1000); };
+  if (!hash.has('cam') || hash.get('cam') === 'tvview') tryGreet();
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else if (greeted && Date.now() - hiddenAt > 5 * 60e3) dogsGreet(); }); }
+function crewReady() { if (hash.has('debug')) window.__D = { camera, controls, people, base, renderer, scene, replayIntro, nav: () => NAV, dogs , startAsk, pulsePod, dogsGreet, dogTrick};   // #debug: poke at the scene from the console
   linkIn(); testHooks(); setTimeout(lightsOn, 400); $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700); applyData(); try { camPeople(); } catch (e) { console.warn(e); window.__show && window.__show('CAM ' + e.stack); } }
 function loadXbot() {
   new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('assets/Xbot.glb', (gltf) => { base = gltf; crewReady(); },
@@ -3654,9 +3776,10 @@ function camPeople() {
     }
     // adaptive resolution: under ~45 fps step the pixel ratio down, over ~57 for a while step it back up
     if (!SHOT) { frames++; if (now - fpsT > 2000) { const fps = frames * 1000 / (now - fpsT); frames = 0; fpsT = now;
-      if (fps < 45 && dpr > 0.75) { dpr = Math.max(0.75, dpr - 0.25); good = 0; renderer.setPixelRatio(dpr); composer.setPixelRatio(dpr); composer.setSize(innerWidth, innerHeight); setFxaa(); }
-      else if (fps < 40 && dpr <= 0.75) bloom.enabled = false;
-      else if (fps > 57 && ++good > 2 && dpr < Math.min(devicePixelRatio, DPR_MAX)) { dpr = Math.min(DPR_MAX, dpr + 0.25); good = 0; renderer.setPixelRatio(dpr); composer.setPixelRatio(dpr); composer.setSize(innerWidth, innerHeight); setFxaa(); }
+      const tgt = FRAME_MIN ? 30 : 60;   // phones are capped at 30, so judge them against 30
+      if (fps < tgt * 0.75 && dpr > 0.75) { dpr = Math.max(0.75, dpr - 0.25); good = 0; renderer.setPixelRatio(dpr); composer.setPixelRatio(dpr); composer.setSize(innerWidth, innerHeight); setFxaa(); }
+      else if (fps < tgt * 0.67 && dpr <= 0.75) bloom.enabled = false;
+      else if (fps > tgt * 0.95 && ++good > 2 && dpr < Math.min(devicePixelRatio, DPR_MAX)) { dpr = Math.min(DPR_MAX, dpr + 0.25); good = 0; renderer.setPixelRatio(dpr); composer.setPixelRatio(dpr); composer.setSize(innerWidth, innerHeight); setFxaa(); }
       if (window.__B) window.__B.dpr = dpr; } }
   };
 }
