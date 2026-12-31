@@ -156,6 +156,11 @@ const CC_CSS = `
   .cc-sec { font-size: 11px; letter-spacing: 0; text-transform: none; margin: 10px 6px 2px; font-weight: 600; }
   .cc-job, .cc-ev { border-bottom: 0; padding: 6px 6px; border-radius: 8px; font-size: 12.5px; }
   .cc-empty { font-size: 12px; padding: 4px 6px 8px; text-align: left; }
+  /* long real titles: two lines (title plus who) and the full text on hover */
+  .cc-job > div { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .cc-job small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cc-ev { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .cc-job:hover > div, .cc-ev:hover { -webkit-line-clamp: unset; } .cc-job:hover small { white-space: normal; }
   .cc-acts button { border-radius: 7px; } .cc-acts button.yes { background: rgba(216,180,106,.22); border-color: rgba(216,180,106,.45); color: #f4e3bd; }
   /* the dock: ask the Crew and the crew; views and suggestions come up when you reach for it */
   #dock { bottom: calc(env(safe-area-inset-bottom) + 10px); padding: 6px; border-radius: 20px; background: rgba(28,29,36,.42); border: 1px solid rgba(255,255,255,.12);
