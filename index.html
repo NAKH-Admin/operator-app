@@ -945,7 +945,8 @@ function askThreads(reqs) {
     if (t && !r.parent && !go) { const prev = plainAsk(t.last.text); you = words.startsWith(prev) ? (words.slice(prev.length).trim() || words) : words; }
     const item = { r, you, go, full: words };
     if (t) { t.items.push(item); t.last = r; }
-    else { t = { root: r, agent, items: [item], last: r }; threads.push(t); byRoot.set(r.id, t); }
+    else { t = { root: r, agent, items: [item], last: r }; threads.push(t); }
+    byRoot.set(r.id, t);
     if (r.parent && !byRoot.has(r.parent)) byRoot.set(r.parent, t);
   }
   return threads;
