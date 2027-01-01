@@ -108,6 +108,22 @@
   .reveal b { display: flex; flex-direction: column; align-items: center; gap: 8px; font-weight: 500; transform: scale(calc(.8 + .3 * var(--p, 0))); }
   .reveal b i { font-style: normal; font-size: 26px; }
   .card.dragging { transition: none; }
+  /* One card, one conversation */
+  .thread { display: flex; flex-direction: column; gap: 6px; margin: 0 0 14px; }
+  .thread .b { max-width: 86%; padding: 8px 12px; border-radius: 16px; font-size: 13.5px; line-height: 1.42; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .thread .b.agent { align-self: flex-start; background: rgba(255,255,255,.06); color: var(--dim); border-bottom-left-radius: 6px; }
+  .thread .b.you { align-self: flex-end; background: color-mix(in srgb, var(--cyan) 14%, transparent); color: #cdf6fa; border-bottom-right-radius: 6px; }
+  .thread .earlier { align-self: center; background: none; border: 0; padding: 4px 8px; font: 500 10px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
+  .thread:not(.open) .b.old { display: none; }
+  .thread.open .earlier { display: none; }
+  .card.working .title { color: var(--dim); }
+  .workline { display: flex; align-items: center; gap: 10px; margin-top: 6px; font: 500 11px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--cyan); }
+  .workline i { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); animation: wpulse 1.4s ease-in-out infinite; }
+  @keyframes wpulse { 50% { opacity: .25; transform: scale(.7); } }
+  .focusbar { display: flex; align-items: center; justify-content: space-between; margin: -4px 4px 12px; font: 500 10.5px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+  .focusbar button { background: none; border: 0; padding: 8px 0 8px 12px; font: inherit; letter-spacing: inherit; text-transform: inherit; color: var(--gold); }
+  .viewtog { margin-left: auto; order: 2; background: none; border: .6px solid var(--hair); border-radius: 99px; padding: 5px 10px; font: inherit; letter-spacing: .12em; color: var(--gold); }
+  #needsHead::after { order: 1; }
   .confirm { position: absolute; inset: 0; z-index: 3; border-radius: var(--radius); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px;
     background: rgba(11,10,9,.82); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); text-align: center; }
   .confirm p { margin: 0; font: 600 20px/1.25 -apple-system, "SF Pro Display", system-ui; }
@@ -322,7 +338,7 @@
     </header>
     <div id="webHint" class="webhint glass" hidden><span>This is the web version. For voice, use the <b>Arc app</b>: the gold reactor icon on your home screen (no WEB badge).</span><button id="webHintOk" aria-label="Got it">Got it</button></div>
 
-    <div class="section" id="needsHead">Needs you</div>
+    <div class="section" id="needsHead"><span id="needsLabel">Needs you</span><button class="viewtog" id="viewTog" type="button">One at a time</button></div>
     <div id="cards"></div>
 
     <div class="section" id="crewHead">The Crew</div>
@@ -486,13 +502,68 @@ function reactorSVG() {
 }
 document.querySelectorAll('.reactor').forEach((r) => { r.innerHTML = reactorSVG(); });
 
+// Cards as conversations. A reply keeps the card in place ("working on it") until the agent's new version lands,
+// and the new version carries the back and forth inside it. The Crew sends thread and replaces (supabase/006);
+// until it does, the app links the new version itself (same agent, same title or bundle) and remembers the thread here.
+const PENDING = (() => { try { return JSON.parse(localStorage.getItem('arc.pending.v1') || '{}'); } catch { return {}; } })();
+const LOCAL_THREAD = (() => { try { return JSON.parse(localStorage.getItem('arc.thread.v1') || '{}'); } catch { return {}; } })();
+function saveThreads() { try { localStorage.setItem('arc.pending.v1', JSON.stringify(PENDING)); localStorage.setItem('arc.thread.v1', JSON.stringify(LOCAL_THREAD)); } catch {} }
+let FOCUS = store.get('arc.cards.focus') === '1', FOCUS_ID = null, FOCUS_IDX = 0, SKIP = [];
+const isWorking = (c) => c.status === 'working' || !!c._pending;
+const gist = (c) => [c.title, c.why].filter(Boolean).join(' ');
+function threadOf(c) { return (c.thread && c.thread.length ? c.thread : LOCAL_THREAD[c.id]) || []; }
+function linkThreads(data) {
+  const cards = data.cards || (data.cards = []);
+  let dirty = false;
+  for (const [pid, p] of Object.entries(PENDING)) {
+    const newer = cards.find((c) => c.id !== pid && (c.replaces === pid || (!c.replaces && c.agent === p.card.agent && new Date(c.created_at) > new Date(p.at) - 5000
+      && (c.title === p.card.title || (p.card.bundle && c.bundle === p.card.bundle)))));
+    if (newer) {
+      if (!(newer.thread && newer.thread.length)) LOCAL_THREAD[newer.id] = [...threadOf(p.card), { who: 'agent', text: gist(p.card), at: p.card.created_at }, { who: 'you', text: p.note, at: p.at }];
+      if (FOCUS_ID === pid) FOCUS_ID = newer.id;
+      delete PENDING[pid]; dirty = true; continue;
+    }
+    if (Date.now() - new Date(p.at) > 15 * 60e3) { delete PENDING[pid]; dirty = true; continue; }
+    const live = cards.find((c) => c.id === pid);
+    if (live) { if (live.status !== 'working') { live._pending = true; live.note = live.note || p.note; } }
+    else cards.push({ ...p.card, note: p.note, _pending: true });
+  }
+  for (const c of cards) if (c.replaces && FOCUS_ID === c.replaces) FOCUS_ID = c.id;
+  if (!DEMO && data === state) for (const id of Object.keys(LOCAL_THREAD)) if (!cards.some((c) => c.id === id)) { delete LOCAL_THREAD[id]; dirty = true; }
+  if (dirty) saveThreads();
+}
+function threadHtml(c) {
+  const t = threadOf(c).concat(isWorking(c) && c.note ? [{ who: 'you', text: c.note }] : []);
+  if (!t.length) return '';
+  const old = Math.max(0, t.length - 2);
+  return `<div class="thread">${old ? `<button type="button" class="earlier">${old} earlier</button>` : ''}${t.map((m, i) =>
+    `<div class="b ${m.who === 'you' ? 'you' : 'agent'}${i < old ? ' old' : ''}">${esc(m.text || '')}</div>`).join('')}</div>`;
+}
+function focusHtml(data, need) {
+  const working = data.cards.filter(isWorking);
+  const order = [...need.filter((c) => !SKIP.includes(c.id)), ...SKIP.map((id) => need.find((c) => c.id === id)).filter(Boolean), ...working];
+  let i = order.findIndex((c) => c.id === FOCUS_ID);
+  if (i < 0) i = FOCUS_IDX % order.length;
+  FOCUS_ID = order[i].id; FOCUS_IDX = i;
+  const c = order[i];
+  const where = need.length ? `${need.length} ${need.length === 1 ? 'needs' : 'need'} you` : 'Nothing else needs you';
+  return `<div class="focusbar"><span>${where}</span>${order.length > 1 ? `<button type="button" class="fnext">Next &rarr;</button>` : ''}</div>${cardHtml(c, data)}`;
+}
+
 function cardHtml(c, data) {
   const aid = agentIdByName(data, c.agent) || 'chief';
+  if (isWorking(c)) return `<div class="cardwrap" id="w-${esc(c.id)}"><article class="card glass working" id="c-${esc(c.id)}" data-id="${esc(c.id)}" data-kind="${esc(c.kind)}" data-working="1">
+    <div class="meta">${glyph(aid, 26, true)}<span class="mono">${[c.agent, c.vault, KIND[c.kind] || c.kind].filter(Boolean).map(esc).join('&nbsp;&nbsp;·&nbsp;&nbsp;')}</span></div>
+    <p class="title">${esc(c.title)}</p>
+    ${threadHtml(c)}
+    <div class="workline"><i></i>${esc(c.agent || 'Arc')} is working on it</div>
+  </article></div>`;
   const meta = [c.agent, c.vault, KIND[c.kind] || c.kind].filter(Boolean).map(esc).join('&nbsp;&nbsp;·&nbsp;&nbsp;');
   const q = c.kind === 'question';
   return `<div class="cardwrap" id="w-${esc(c.id)}"><div class="reveal"></div><article class="card glass" id="c-${esc(c.id)}" data-id="${esc(c.id)}" data-kind="${esc(c.kind)}">
     <div class="meta">${glyph(aid, 26)}<span class="mono">${meta}</span>${q ? '' : '<button class="more-btn" aria-label="More">&middot;&middot;&middot;</button>'}</div>
     ${q ? '' : `<div class="menu"><button data-id="${esc(c.id)}" data-a="later">Later</button>${c.kind === 'payment' ? '' : `<button data-id="${esc(c.id)}" data-a="decide">You decide</button>`}<a class="bk" href="bunker.html#card=${encodeURIComponent(c.id)}">In the Bunker</a></div>`}
+    ${threadHtml(c)}
     <p class="title">${esc(c.title)}</p>
     ${c.why ? `<p class="why">${esc(c.why)}</p>` : ''}
     ${bodyHtml(c)}
@@ -509,6 +580,8 @@ function cardHtml(c, data) {
 }
 
 function render(data) {
+  linkThreads(data);
+  const need = data.cards.filter((c) => !isWorking(c));
   // Don't wipe a card he's typing in or talking to.
   const busy = (document.activeElement && document.activeElement.closest && document.activeElement.closest('#cards')) || document.querySelector('#cards .listening, #cards .voice.has');
   const s = data.state || {};
@@ -522,11 +595,12 @@ function render(data) {
   $('reactor').classList.toggle('active', working > 0);
   $('stopLabel').textContent = killed ? 'Resume' : 'Hold to stop';
   $('stop').classList.toggle('killed', killed);
-  if (!holdState.on) $('greeting').textContent = greet(data.cards.length);
-  $('needsHead').textContent = data.cards.length ? `Needs you · ${data.cards.length}` : 'Needs you';
+  if (!holdState.on) $('greeting').textContent = greet(need.length);
+  $('needsLabel').textContent = need.length ? `Needs you · ${need.length}` : 'Needs you';
+  $('viewTog').textContent = FOCUS ? 'Show all' : 'One at a time';
   $('crewHead').textContent = `The Crew · ${(data.crew || []).length}`;
 
-  if (!busy) $('cards').innerHTML = data.cards.length ? data.cards.map((c) => cardHtml(c, data)).join('')
+  if (!busy) $('cards').innerHTML = data.cards.length ? (FOCUS ? focusHtml(data, need) : data.cards.map((c) => cardHtml(c, data)).join(''))
     : `<div class="empty glass"><div class="reactor">${reactorSVG()}</div><b>All clear</b><span>Nothing needs you. Go live your life.</span></div>`;
   // Bring back any unsent words on cards after a refresh.
   if (!busy) document.querySelectorAll('#cards .card').forEach((card) => {
@@ -719,18 +793,30 @@ function voiceFor(root, onSend, fallback) {
 }
 
 async function answerCard(id, a, note, body) {
-  const card = $('c-' + id); if (card) card.classList.add('leaving');
+  const keep = a === 'reply' && note && !/^(yes|no)$/i.test(note.trim());
+  const src = keep && (state?.cards || []).find((c) => c.id === id);
+  const card = $('c-' + id); if (card && !src) card.classList.add('leaving');
+  if (src) { const { _pending, ...snap } = src; PENDING[id] = { note, at: new Date().toISOString(), card: snap }; saveThreads(); render(state); }
   try {
     if (!DEMO) await rpc('op_app_answer', { p_id: id, p_answer: a, p_note: note || null, p_body: body || null });
     OpLive.changed();
     if (navigator.vibrate) navigator.vibrate(10);
     toast({ yes: 'On it', no: 'Dropped', later: 'Back in 3 hours', decide: 'Your call, handled', reply: 'Got it, on it' }[a]);
-    if (DEMO) { state.cards = state.cards.filter((c) => c.id !== id); setTimeout(() => render(state), 320); } else setTimeout(refresh, 300);
-  } catch { if (card) card.classList.remove('leaving'); toast('Did not go through. Try again.'); }
+    if (DEMO && src) setTimeout(() => { const o = state.cards.find((c) => c.id === id); state.cards = state.cards.filter((c) => c.id !== id);
+      if (o) state.cards.unshift({ ...o, _pending: false, id: id + 'r', replaces: id, created_at: new Date().toISOString(), why: 'Done. Updated it with what you said.' }); render(state); }, 2500);
+    else if (DEMO) { state.cards = state.cards.filter((c) => c.id !== id); setTimeout(() => render(state), 320); } else setTimeout(refresh, 300);
+  } catch { if (src) { delete PENDING[id]; saveThreads(); render(state); } if (card) card.classList.remove('leaving'); toast('Did not go through. Try again.'); }
 }
 
+$('viewTog').addEventListener('click', () => { FOCUS = !FOCUS; store.set('arc.cards.focus', FOCUS ? '1' : '0'); SKIP = []; FOCUS_IDX = 0; if (state) render(state); });
 $('cards').addEventListener('click', (e) => {
-  const card = e.target.closest('.card'); if (!card) return;
+  if (e.target.closest('.earlier')) { e.target.closest('.thread').classList.add('open'); return; }
+  if (e.target.closest('.fnext')) {
+    const cur = (state?.cards || []).find((c) => c.id === FOCUS_ID);
+    if (cur && !isWorking(cur)) { SKIP = SKIP.filter((x) => x !== cur.id).concat(cur.id); FOCUS_ID = null; } else { FOCUS_ID = null; FOCUS_IDX++; }
+    if (state) render(state); return;
+  }
+  const card = e.target.closest('.card'); if (!card || card.dataset.working) return;
   const id = card.dataset.id, question = card.dataset.kind === 'question';
   if (e.target.closest('.more-btn')) { card.querySelector('.menu').classList.toggle('show'); return; }
   const form = card.querySelector('form.reply');
@@ -921,7 +1007,7 @@ function holdStart() {
   holdRec.onend = async () => {
     reactorEl.classList.remove('listening'); holdRec = null;
     const t = holdText.trim();
-    setTimeout(() => { holdState.on = false; h.classList.remove('hold', 'has'); h.textContent = greet((state?.cards || []).length); }, t ? 900 : 0);
+    setTimeout(() => { holdState.on = false; h.classList.remove('hold', 'has'); h.textContent = greet((state?.cards || []).filter((c) => !isWorking(c)).length); }, t ? 900 : 0);
     if (!t) return;
     if (navigator.vibrate) navigator.vibrate(10);
     if (DEMO) { toast('Sent'); return; }
@@ -942,7 +1028,7 @@ window.speechSynthesis?.getVoices();
   let card = null, wrap = null, rev = null, x0 = 0, y0 = 0, dx = 0, armed = 0, active = false, pid = null;
   $('cards').addEventListener('pointerdown', (e) => {
     const c = e.target.closest('.card');
-    if (!c || e.target.closest('button, textarea, input, a, .confirm')) return;
+    if (!c || c.dataset.working || e.target.closest('button, textarea, input, a, .confirm')) return;
     card = c; wrap = c.parentElement; rev = wrap.querySelector('.reveal'); x0 = e.clientX; y0 = e.clientY; dx = 0; armed = 0; active = false; pid = e.pointerId;
   });
   $('cards').addEventListener('pointermove', (e) => {
@@ -1151,6 +1237,7 @@ function followLink() {
   closeScreen();
   if (room) { openRoom(room); return; }
   closeRoom();
+  if (FOCUS && state && state.cards.some((c) => c.id === card)) { FOCUS_ID = card; render(state); }
   const el = $('c-' + card);
   if (!el) { toast('That one is already handled'); return; }
   el.scrollIntoView({ behavior: 'smooth', block: 'center' });

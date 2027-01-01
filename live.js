@@ -27,7 +27,7 @@
     switch (t) {
       case 'op_cards': {
         let cards = drop(state.cards || [], row);
-        if (!del && row.status !== 'closed' && row.answer == null) cards.push(row);
+        if (!del && row.status !== 'closed' && (row.answer == null || row.status === 'working')) cards.push(row);
         state.cards = cards.sort(byDesc('created_at'));
         break;
       }
