@@ -317,12 +317,23 @@
   .msg.them { background: var(--panel); border: .6px solid var(--line); border-bottom-left-radius: 6px; }
   .msg.them.working { color: var(--gold); }
   /* Inbox: one conversation per piece of work (supabase/008) */
+  .find { display: block; width: 100%; margin: 22px 0 0; padding: 13px 16px; border-radius: 16px; border: .6px solid var(--line); color: var(--text); font-size: 15px; outline: none; }
+  .find::placeholder { color: var(--faint); }
+  .cv:has(.qa) { border-color: rgba(201,169,110,.45); }
+  .cv .q { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: rgba(201,169,110,.1); color: var(--text); font-size: 14.5px; }
+  .cv .qa { display: flex; gap: 8px; margin-top: 8px; }
+  .cv .qa button { flex: 1; height: 38px; border-radius: 99px; border: .6px solid var(--hair); background: none; color: var(--text); font: 600 14px/1 -apple-system, system-ui; }
+  .cv .qa .y { background: linear-gradient(180deg, var(--yes), #93B579); color: rgba(0,0,0,.85); border: 0; }
+  .cv.starting { opacity: .8; }
+  .ask-card .edit-line { display: flex; gap: 8px; margin-top: 10px; }
+  .ask-card .edit-line input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 12px; border: .6px solid var(--line); background: var(--well); color: var(--text); font-size: 14px; }
+  .ask-card .edit-line button { border: .6px solid var(--hair); background: none; color: var(--gold); border-radius: 99px; padding: 0 14px; font: 500 13px/1 -apple-system, system-ui; }
   .away { padding: 12px 16px; border-radius: 16px; font-size: 14px; color: var(--dim); margin-bottom: 10px; }
   .away b { color: var(--text); font-weight: 600; }
   .cv { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 18px; margin-bottom: 8px; cursor: pointer; }
   .cv .cm { flex: 1; min-width: 0; }
   .cv .ct { display: flex; gap: 8px; align-items: baseline; }
-  .cv .ct b { flex: 1; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cv .ct b { flex: 1; font-size: 16px; font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .cv .ct span { font: 500 11px/1 var(--mono); color: var(--faint); }
   .cv .cs { margin: 5px 0 0; font-size: 13.5px; color: var(--dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .cv .st { display: inline-block; margin-top: 7px; font: 500 9.5px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; padding: 5px 8px; border-radius: 99px; border: .6px solid var(--line); color: var(--dim); }
@@ -334,6 +345,7 @@
   .cvmore { display: block; width: 100%; padding: 10px; border: 0; background: none; color: var(--gold); font: 500 13px/1 -apple-system, system-ui; }
   #convo .cvtools { display: flex; gap: 8px; align-items: center; margin: 0 20px; padding: 10px 0 4px; flex-wrap: wrap; }
   #convo .who { display: flex; gap: 4px; margin-right: auto; }
+  #convo [hidden] { display: none !important; }
   .seg { display: flex; border: .6px solid var(--hair); border-radius: 99px; overflow: hidden; }
   .seg button { border: 0; background: none; color: var(--dim); padding: 8px 12px; font: 500 12.5px/1 -apple-system, system-ui; }
   .seg button.on { background: rgba(201,169,110,.2); color: var(--gold-hi); }
@@ -385,24 +397,14 @@
       <div class="reactor" id="reactor"></div>
       <h1 id="greeting"></h1>
       <div class="status"><span id="dot" class="dot"></span><span id="statusText" class="mono">Connecting</span><span class="sep">&middot;</span><span id="working" class="mono">All quiet</span></div>
-      <div class="chips"><button id="chipBrief" data-screen="brief">Brief</button><button id="chipNeeds" data-screen="needs">Needs</button><button id="chipWrap" data-screen="wrap" hidden>Wrap</button></div>
+      <div class="chips"><button id="chipBrief" data-screen="brief">Brief</button><button id="chipCrew" type="button">Crew</button><button id="chipWrap" data-screen="wrap" hidden>Wrap</button><button id="chipNeeds" data-screen="needs" hidden>Needs</button></div>
     </header>
     <div id="webHint" class="webhint glass" hidden><span>This is the web version. For voice, use the <b>Arc app</b>: the gold reactor icon on your home screen (no WEB badge).</span><button id="webHintOk" aria-label="Got it">Got it</button></div>
 
-    <div class="section" id="inboxHead" hidden>Inbox</div>
-    <div id="inbox" hidden></div>
-
-    <div class="section" id="needsHead"><span id="needsLabel">Needs you</span><button class="viewtog" id="viewTog" type="button">One at a time</button></div>
-    <div id="cards"></div>
-
-    <div class="section" id="crewHead">The Crew</div>
-    <div id="crew" class="crew"></div>
-
-    <div class="section">War room</div>
-    <div id="events" class="list glass"></div>
-
-    <div class="section">Recent</div>
-    <div id="activity" class="list glass"></div>
+    <input id="find" class="find glass" type="search" placeholder="Search everything" autocomplete="off" enterkeyhint="search">
+    <div class="section" id="inboxHead">Inbox</div>
+    <div id="inbox"></div>
+    <div hidden><div id="needsHead"><span id="needsLabel"></span><button id="viewTog" type="button"></button></div><div id="cards"></div></div>
 
     <div class="bar">
       <button id="notify">Turn on alerts</button>
@@ -411,16 +413,16 @@
   </main>
   <!-- Arc, always at the bottom: talk first, type if you want. -->
   <div id="dock" class="dock" hidden>
-    <div id="requests"></div>
+    <div id="requests" hidden></div>
     <div id="dockAsk" class="asker glass">
       <div class="ask-row">
         <button type="button" class="mic big" aria-label="Speak"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 14.5a3.5 3.5 0 0 0 3.5-3.5V5.5a3.5 3.5 0 1 0-7 0V11a3.5 3.5 0 0 0 3.5 3.5Z"/><path d="M18.5 11a.9.9 0 0 0-1.8 0 4.7 4.7 0 0 1-9.4 0 .9.9 0 0 0-1.8 0 6.5 6.5 0 0 0 5.6 6.43V20H9a.9.9 0 0 0 0 1.8h6a.9.9 0 0 0 0-1.8h-2.1v-2.57A6.5 6.5 0 0 0 18.5 11Z"/></svg></button>
-        <div class="ask-label"><b class="al">Talk to Arc</b><span class="mono as">Tap or hold</span></div>
+        <div class="ask-label"><b class="al">Start something</b><span class="mono as">Talk or type</span></div>
         <button type="button" class="kbd" aria-label="Type"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2.75" y="6" width="18.5" height="12" rx="2.5"/><path d="M6.5 9.5h.01M10 9.5h.01M13.5 9.5h.01M17 9.5h.01M6.5 12.5h.01M17 12.5h.01M10 12.5h4M8 15h8"/></svg></button>
       </div>
       <div class="voice"><p class="mono vl">Listening</p><p class="vt"></p><div class="vb"><button type="button" class="send">&#8593; Send</button><button type="button" class="redo">&#8634; Redo</button></div></div>
-      <form id="askForm" class="ask"><textarea id="askText" rows="1" placeholder="What do you need?" enterkeyhint="send"></textarea><button type="submit" aria-label="Send">&#8593;</button></form>
-      <div class="opts"><button type="button" data-o="to">To <b id="optTo">Arc</b></button><button type="button" data-o="when"><b id="optWhen">Any time</b></button><button type="button" id="optCheck" class="on" aria-pressed="true">Check with me first</button></div>
+      <form id="askForm" class="ask"><textarea id="askText" rows="1" placeholder="Start something new" enterkeyhint="send"></textarea><button type="submit" aria-label="Send">&#8593;</button></form>
+      <div class="opts"><button type="button" data-o="to">To <b id="optTo">Arc</b></button><button type="button" data-o="when" hidden><b id="optWhen">Any time</b></button><button type="button" id="optCheck" class="on" aria-pressed="true" hidden>Check with me first</button></div>
       <div id="optPick" class="pick" hidden></div>
     </div>
   </div>
@@ -450,6 +452,17 @@
       </div>
       <div class="voice"><p class="mono vl">Listening</p><p class="vt"></p><div class="vb"><button type="button" class="send">&#8593; Send</button><button type="button" class="redo">&#8634; Redo</button></div></div>
       <form id="roomForm" class="ask"><textarea id="roomText" rows="1" placeholder="Message" enterkeyhint="send"></textarea><button type="submit" aria-label="Send">&#8593;</button></form>
+    </div>
+  </div>
+  <div id="crewView" class="room">
+    <header><h2>The Crew</h2><button id="crewClose" aria-label="Close">&#10005;</button></header>
+    <div class="body">
+      <div class="section" id="crewHead">The Crew</div>
+      <div id="crew" class="crew"></div>
+      <div class="section">War room</div>
+      <div id="events" class="list glass"></div>
+      <div class="section">Recent</div>
+      <div id="activity" class="list glass"></div>
     </div>
   </div>
   <div id="convo" class="room">
@@ -659,7 +672,7 @@ function render(data) {
   $('reactor').classList.toggle('active', working > 0);
   $('stopLabel').textContent = killed ? 'Resume' : 'Hold to stop';
   $('stop').classList.toggle('killed', killed);
-  if (!holdState.on) $('greeting').textContent = greet(need.length);
+  if (!holdState.on) $('greeting').textContent = greet(inboxNeeds(data));
   $('needsLabel').textContent = need.length ? `Needs you · ${need.length}` : 'Needs you';
   $('viewTog').textContent = FOCUS ? 'Show all' : 'One at a time';
   $('crewHead').textContent = `The Crew · ${(data.crew || []).length}`;
@@ -824,32 +837,79 @@ function convoLabel(data, v) {
   if (v.state === 'waiting') return ['waiting', 'Waiting on ' + (v.waiting_on || 'someone')];
   return ['working', toName(v.owner || 'chief') + ' working'];
 }
+// A card that isn't part of any conversation still gets its own row, so nothing is ever only in one place.
+const looseCards = (data) => (data.cards || []).filter((c) => !c.convo || !(data.convos || []).some((v) => v.id === c.convo));
+const startingAsks = (data) => (data.requests || []).filter((r) => !r.convo && !r.parent && !r.text.startsWith(GO) && (r.status === 'new' || r.status === 'working') && Date.now() - tms(r.created_at) < 30 * 60e3);
+function inboxNeeds(data) { return (data.convos || []).filter((v) => v.state !== 'done' && convoNeeds(data, v)).length + looseCards(data).filter((c) => !isWorking(c)).length; }
+let FIND = '';
+function convoText(data, v) {
+  return [v.title, v.summary, v.waiting_on, ...(data.posts || []).filter((p) => p.convo === v.id).map((p) => p.text),
+    ...convoAsks(data, v.id).map((r) => r.text + ' ' + (r.reply || '')), ...convoCards(data, v.id).map((c) => c.title + ' ' + (c.why || ''))].join(' ').toLowerCase();
+}
+// The one thing he'd answer right from the list: a card's question, or a plan waiting for Go.
+function quickHtml(data, v) {
+  const c = convoCards(data, v.id).find((x) => !isWorking(x));
+  if (c) return `<p class="q">${esc(c.title)}</p><div class="qa">${c.kind === 'draft_email' ? '<button data-open="1">Look at it</button>' : `<button class="y" data-qc="${esc(c.id)}" data-a="yes">&#10003; Yes</button><button data-qc="${esc(c.id)}" data-a="no">No</button>`}</div>`;
+  if (convoWaiting(data, v)) return `<p class="q">Plan is ready</p><div class="qa"><button class="y" data-qgo="${esc(v.id)}">&#10003; Go</button><button data-open="1">See the plan</button></div>`;
+  return '';
+}
 function renderInbox(data) {
   const convos = data.convos || [];
-  $('inboxHead').hidden = $('inbox').hidden = !convos.length;
-  if (!convos.length) { if (openConvo) closeConvo(); return; }
   const runningList = (v) => / running list$/.test(v.title || '');
   const rank = (v) => v.state === 'done' ? 4 : convoNeeds(data, v) ? 0 : v.pinned ? 1 : runningList(v) ? 3 : 2;
-  const list = convos.slice().sort((a, b) => rank(a) - rank(b) || tms(b.last_at) - tms(a.last_at));
+  const q = FIND.trim().toLowerCase();
+  let list = convos.slice().sort((a, b) => rank(a) - rank(b) || tms(b.last_at) - tms(a.last_at));
+  if (q) list = list.filter((v) => convoText(data, v).includes(q));
   const live = list.filter((v) => v.state !== 'done'), done = list.filter((v) => v.state === 'done');
-  const needN = live.filter((v) => convoNeeds(data, v)).length;
+  const loose = looseCards(data).filter((c) => !q || (c.title + ' ' + (c.why || '')).toLowerCase().includes(q));
+  const starting = q ? [] : startingAsks(data);
+  const needN = inboxNeeds(data);
   $('inboxHead').textContent = needN ? `Inbox · ${needN} need you` : 'Inbox';
   let away = '';
-  if (LAST_VISIT) {
+  if (LAST_VISIT && !q) {
     const fin = done.filter((v) => tms(v.last_at) > LAST_VISIT).length, moved = live.filter((v) => tms(v.last_at) > LAST_VISIT).length;
-    if (fin || moved) away = `<div class="away glass">While you were away: ${fin ? `<b>${fin} finished</b>` : ''}${fin && moved ? ', ' : ''}${moved ? `<b>${moved} moved forward</b>` : ''}.${needN ? ` ${needN} ${needN === 1 ? 'needs' : 'need'} you.` : ' Nothing needs you.'}</div>`;
+    if (fin || moved) away = `<div class="away glass">While you were away: ${fin ? `<b>${fin} finished</b>` : ''}${fin && moved ? ', ' : ''}${moved ? `<b>${moved} moved forward</b>` : ''}.</div>`;
   }
   const row = (v) => { const [k, l] = convoLabel(data, v); const seen = SEEN[v.id] ?? LAST_VISIT, unread = !!seen && tms(v.last_at) > seen;
     return `<div class="cv glass ${v.state === 'done' ? 'done' : ''} ${unread ? 'unread' : ''}" data-cv="${esc(v.id)}">${glyph(v.owner || 'chief', 30, k === 'working')}
       <div class="cm"><div class="ct"><b>${esc(v.title)}</b><span>${ago(v.last_at)}</span></div>
-      ${v.summary ? `<p class="cs">${esc(v.summary)}</p>` : ''}<span class="st ${k}">${esc(l)}</span></div></div>`; };
-  const shown = INBOX_ALL ? live : live.slice(0, 6);
-  $('inbox').innerHTML = away + shown.map(row).join('')
-    + (live.length > shown.length ? `<button class="cvmore" data-more="1">${live.length - shown.length} more</button>` : '')
-    + (done.length ? `<button class="cvmore" data-done="1">${INBOX_ALL ? 'Hide done' : `Done lately · ${done.length}`}</button>` + (INBOX_ALL ? done.map(row).join('') : '') : '');
+      ${(() => { const qh = v.state !== 'done' ? quickHtml(data, v) : ''; return qh || `${v.summary ? `<p class="cs">${esc(v.summary)}</p>` : ''}<span class="st ${k}">${esc(l)}</span>`; })()}</div></div>`; };
+  const cardRow = (c) => { const aid = agentIdByName(data, c.agent) || 'chief';
+    return `<div class="cv glass" data-cv="card:${esc(c.id)}">${glyph(aid, 30, isWorking(c))}<div class="cm"><div class="ct"><b>${esc(c.title)}</b><span>${c.created_at ? ago(c.created_at) : ''}</span></div>
+      ${c.why ? `<p class="cs">${esc(c.why)}</p>` : ''}${isWorking(c) ? `<span class="st working">${esc(c.agent || 'Arc')} working</span>` : ''}
+      ${isWorking(c) ? '' : `<div class="qa">${c.kind === 'draft_email' ? '<button data-open="1">Look at it</button>' : `<button class="y" data-qc="${esc(c.id)}" data-a="yes">&#10003; Yes</button><button data-qc="${esc(c.id)}" data-a="no">No</button>`}</div>`}</div></div>`; };
+  const startRow = (r) => `<div class="cv glass starting">${glyph(r.agent || 'chief', 30, true)}<div class="cm"><div class="ct"><b>${esc(plainAsk(r.text).slice(0, 80))}</b><span>${ago(r.created_at)}</span></div>
+    <p class="cs">${r.reply ? esc(r.reply) : 'Setting it up…'}</p><span class="st working">${esc(toName(r.agent || 'chief'))} starting</span></div></div>`;
+  const needRows = live.filter((v) => rank(v) === 0), rest = live.filter((v) => rank(v) !== 0);
+  const shownRest = INBOX_ALL || q ? rest : rest.slice(0, 5);
+  $('inbox').innerHTML = away + starting.map(startRow).join('') + needRows.map(row).join('') + loose.map(cardRow).join('') + shownRest.map(row).join('')
+    + (rest.length > shownRest.length ? `<button class="cvmore" data-more="1">${rest.length - shownRest.length} more</button>` : '')
+    + (done.length ? `<button class="cvmore" data-done="1">${INBOX_ALL ? 'Hide done' : `Done lately · ${done.length}`}</button>` + (INBOX_ALL || q ? done.map(row).join('') : '') : '')
+    + (!list.length && !loose.length && !starting.length ? `<div class="empty glass"><b>${q ? 'Nothing matches' : 'All clear'}</b><span>${q ? 'Try other words.' : 'Nothing needs you. Start something below.'}</span></div>` : '');
   if (openConvo) renderConvo(data);
+  // He just started something: open it as soon as the Crew gives it a conversation.
+  if (OPEN_NEXT) { const r = (data.requests || []).find((x) => x.id === OPEN_NEXT.id); if (r && r.convo) { OPEN_NEXT = null; openConvoView(r.convo); } else if (Date.now() - OPEN_NEXT.at > 120e3) OPEN_NEXT = null; }
+}
+let OPEN_NEXT = null;
+$('find').addEventListener('input', (e) => { FIND = e.target.value; if (state) renderInbox(state); });
+$('chipCrew').addEventListener('click', () => { $('crewView').classList.add('show'); });
+$('crewClose').addEventListener('click', () => $('crewView').classList.remove('show'));
+function askCardHtml(c) {
+  return `<div class="ask-card glass" data-card="${esc(c.id)}"><p class="t">${esc(c.title)}</p>${c.why ? `<p class="y">${esc(c.why)}</p>` : ''}${c.detail ? `<p class="y">${esc(c.detail)}</p>` : ''}
+    ${c.kind === 'draft_email' && /^(NAKH|KAY)/.test(c.vault || '') ? `<button type="button" class="view-email" data-id="${esc(c.id)}">View email and send</button>` : ''}
+    <div class="acts"><button class="pill yes" data-ca="yes">&#10003; Yes</button><button class="pill no" data-ca="no">&#10005; No</button></div>
+    <form class="edit-line"><input placeholder="Or say what to change" enterkeyhint="send"><button>Send</button></form></div>`;
 }
 function renderConvo(data) {
+  if (String(openConvo).startsWith('card:')) {
+    const c = (data.cards || []).find((x) => x.id === openConvo.slice(5));
+    if (!c) return closeConvo();
+    $('cvTitle').textContent = c.title; $('cvWho').innerHTML = glyph(agentIdByName(data, c.agent) || 'chief', 26);
+    $('cvAuto').hidden = $('cvDone').hidden = true;
+    $('cvBody').innerHTML = isWorking(c) ? `<p class="lane">${esc(c.agent || 'Arc')} is working on it.</p>${threadHtml(c)}` : threadHtml(c) + askCardHtml(c);
+    return;
+  }
+  $('cvAuto').hidden = $('cvDone').hidden = false;
   const v = (data.convos || []).find((x) => x.id === openConvo);
   if (!v) return closeConvo();
   $('cvTitle').textContent = v.title;
@@ -880,8 +940,7 @@ function renderConvo(data) {
   }
   for (const c of convoCards(data, v.id)) {
     items.push({ at: c.created_at, html: isWorking(c) ? `<div class="post">${glyph(agentIdByName(data, c.agent) || 'chief', 22, true)}<div class="pw"><b>${esc(c.agent || 'Arc')}</b> is working on “${esc(c.title)}”</div></div>`
-      : `<div class="ask-card glass" data-card="${esc(c.id)}"><p class="t">${esc(c.title)}</p>${c.why ? `<p class="y">${esc(c.why)}</p>` : ''}${c.detail ? `<p class="y">${esc(c.detail)}</p>` : ''}
-        <div class="acts"><button class="pill yes" data-ca="yes">&#10003; Yes</button><button class="pill no" data-ca="no">&#10005; No</button></div></div>` });
+      : askCardHtml(c) });
   }
   items.sort((a, b) => tms(a.at) - tms(b.at));
   let lastDay = '', html = '';
@@ -899,7 +958,9 @@ function closeConvo() { openConvo = null; $('convo').classList.remove('show'); $
 $('cvClose').addEventListener('click', closeConvo);
 $('inbox').addEventListener('click', (e) => {
   if (e.target.closest('[data-more]') || e.target.closest('[data-done]')) { INBOX_ALL = !INBOX_ALL; if (state) renderInbox(state); return; }
-  const r = e.target.closest('.cv'); if (r) openConvoView(r.dataset.cv);
+  const qc = e.target.closest('[data-qc]'); if (qc) { e.stopPropagation(); qc.closest('.cv').classList.add('leaving'); answerCard(qc.dataset.qc, qc.dataset.a); return; }
+  const qg = e.target.closest('[data-qgo]'); if (qg) { openConvo = qg.dataset.qgo; convoSend('go'); openConvo = null; toast('Go. They are on it.'); return; }
+  const r = e.target.closest('.cv[data-cv]'); if (r) openConvoView(r.dataset.cv);
 });
 async function convoChange(change) {
   const v = (state.convos || []).find((x) => x.id === openConvo); if (!v) return;
@@ -910,6 +971,7 @@ async function convoChange(change) {
 $('cvAuto').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { convoChange({ autonomy: b.dataset.v }); toast(b.dataset.v === 'auto' ? 'They handle it and tell you after' : 'They check with you first'); } });
 $('cvDone').addEventListener('click', () => { const v = (state.convos || []).find((x) => x.id === openConvo); if (!v) return; const d = v.state !== 'done'; convoChange({ state: d ? 'done' : 'working' }); if (d) { toast('Done'); closeConvo(); } });
 async function convoSend(text) {
+  if (String(openConvo).startsWith('card:')) { const id = openConvo.slice(5), t = text.trim(); if (t) answerCard(id, GO_WORDS.test(t) ? 'yes' : 'reply', t); return; }
   const v = (state.convos || []).find((x) => x.id === openConvo); if (!v || !text.trim()) return;
   const asks = convoAsks(state, v.id), root = asks[0], last = asks[asks.length - 1];
   const go = GO_WORDS.test(text.trim());
@@ -934,6 +996,11 @@ $('cvBody').addEventListener('click', async (e) => {
   }
   const ca = e.target.closest('[data-ca]');
   if (ca) { const id = ca.closest('.ask-card').dataset.card; answerCard(id, ca.dataset.ca); }
+});
+$('cvBody').addEventListener('submit', (e) => {
+  const f = e.target.closest('.edit-line'); if (!f) return; e.preventDefault();
+  const t = f.querySelector('input').value.trim(); if (!t) return;
+  answerCard(f.closest('.ask-card').dataset.card, 'reply', t); f.querySelector('input').value = '';
 });
 async function refresh() {
   if (DEMO) return;
@@ -1133,13 +1200,13 @@ renderOpts();
 
 async function askAgent(text, agent, parent) {
   if (DEMO) { toast('Sent'); return true; }
-  try { await rpc('op_app_ask', parent ? { p_text: text, p_agent: agent, p_parent: parent } : { p_text: text, p_agent: agent }); OpLive.changed(); refresh(); setTimeout(refresh, 5000); return true; }
+  try { const id = await rpc('op_app_ask', parent ? { p_text: text, p_agent: agent, p_parent: parent } : { p_text: text, p_agent: agent }); if (!parent && id) OPEN_NEXT = { id, at: Date.now() }; OpLive.changed(); refresh(); setTimeout(refresh, 3000); setTimeout(refresh, 8000); return true; }
   catch { toast('Did not send. Try again.'); return false; }
 }
 const dockVoice = wireAsker('dockAsk', 'askForm', 'askText', async (text, undo) => {
   const parts = [text.trim()], b = byLine(); if (b) parts.push(b); if (ASK.check) parts.push(CHECK_FIRST);
   const who = toName(ASK.to), check = ASK.check;
-  if (await askAgent(parts.join('\n\n'), ASK.to)) { toast(check ? `Sent to ${who}. They'll check with you first.` : `Sent to ${who}`); ASK.when = 'none'; ASK.date = ''; renderOpts(); }
+  if (await askAgent(parts.join('\n\n'), ASK.to)) { toast(`Started with ${who}`); ASK.when = 'none'; ASK.date = ''; renderOpts(); }
   else if (undo) undo();
 });
 // One card per ask. A Change or Go is a follow-up on the same ask (parent = the first ask), so the agent sees its own
