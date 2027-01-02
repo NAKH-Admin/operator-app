@@ -1626,7 +1626,7 @@ async function loadMail() {
   try { p = DEMO ? { html: '<p style="font-family:sans-serif">Demo email</p>', hash: 'demo', from: 'hussain@nakhcollective.com', to: 'Carly', cc: '', subject: 'January timetable', reply: true } : await rpc('op_app_preview', { p_id: mail.id }); }
   catch { mailMsg("Couldn't load the email. Trying again."); mail.timer = setTimeout(loadMail, 4000); return; }
   if (!mail.id) return;
-  if (!p) { $('mailSend').disabled = true; mailMsg(mail.theirs ? 'Fetching their email…' : 'Preparing preview…'); mail.timer = setTimeout(loadMail, 4000); return; }
+  if (!p) { $('mailSend').disabled = true; if (mail.theirs && (mail.tries = (mail.tries || 0) + 1) > 2) { mailMsg('No original email for this one.'); return; } mailMsg(mail.theirs ? 'Fetching their email…' : 'Preparing preview…'); mail.timer = setTimeout(loadMail, 4000); return; }
   mail.hash = p.hash;
   $('mailHead').innerHTML = [['From', p.from], ['To', p.to], ['Cc', p.cc], ['Subject', p.subject]].filter(([, v]) => v)
     .map(([k, v]) => `<dt>${k}</dt><dd>${esc(Array.isArray(v) ? v.join(', ') : v)}</dd>`).join('');
@@ -1636,7 +1636,7 @@ async function loadMail() {
   if (mail.theirs) { $('mailNote').textContent = ''; mailMsg('What they sent. Close this to answer on the card.'); return; }
   mailMsg(edited ? "You changed the text on the card. Tap Yes there to save your version as a draft, or undo your edits to send this one." : 'This is exactly what goes out.');
 }
-function showMail(id) { closeRoom(); mail.id = id; mail.theirs = String(id).startsWith('src:'); $('mailTitle').textContent = mail.theirs ? 'Their email' : 'Email'; $('mailSend').style.display = mail.theirs ? 'none' : ''; mail.hash = null; $('mailHead').innerHTML = ''; $('mailNote').textContent = ''; $('mailFrame').srcdoc = ''; $('mailSend').disabled = true; mailMsg('Loading…'); $('mail').classList.add('show'); loadMail(); }
+function showMail(id) { closeRoom(); mail.id = id; mail.theirs = String(id).startsWith('src:'); mail.tries = 0; $('mailTitle').textContent = mail.theirs ? 'Their email' : 'Email'; $('mailSend').style.display = mail.theirs ? 'none' : ''; mail.hash = null; $('mailHead').innerHTML = ''; $('mailNote').textContent = ''; $('mailFrame').srcdoc = ''; $('mailSend').disabled = true; mailMsg('Loading…'); $('mail').classList.add('show'); loadMail(); }
 $('mailClose').addEventListener('click', closeMail);
 $('mailFrame').addEventListener('load', () => { try { const d = $('mailFrame').contentDocument; if (d && d.body) $('mailFrame').style.height = Math.max(d.documentElement.scrollHeight, 300) + 'px'; } catch {} });
 $('mailSend').addEventListener('click', async () => {
