@@ -289,6 +289,22 @@
   @keyframes rise { from { opacity: 0; transform: translateY(18px); } }
   .room header { padding: calc(env(safe-area-inset-top) + 16px) 20px 12px; display: flex; align-items: center; gap: 12px; border-bottom: .5px solid var(--line); }
   .room header .glyph { --s: 34px; }
+  .six { padding: 16px; margin-bottom: 18px; border-radius: 22px; box-shadow: inset 0 0 0 .8px rgba(201,169,110,.45); }
+  .six .sh { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .six .sh b { flex: 1; font: 600 18px/1.2 -apple-system, system-ui; }
+  .six .sh button { background: none; border: 0; color: var(--gold); font: 500 13px -apple-system, system-ui; }
+  .six .si { display: flex; gap: 10px; padding: 10px 0; border-top: .5px solid var(--line); }
+  .six .si:first-of-type { border-top: 0; }
+  .six .sn { font: 600 15px/1.4 ui-monospace, monospace; color: var(--gold); min-width: 18px; }
+  .six .sw { flex: 1; min-width: 0; }
+  .six .sw p { margin: 0; font-size: 15px; line-height: 1.4; }
+  .six .qa { display: flex; gap: 8px; margin-top: 8px; }
+  .six .qa button { flex: 1; height: 36px; border-radius: 99px; border: .6px solid var(--hair); background: none; color: var(--text); font: 600 14px/1 -apple-system, system-ui; }
+  .six .qa .y { background: linear-gradient(180deg, var(--yes), #93B579); color: rgba(0,0,0,.85); border: 0; }
+  .six form { display: flex; gap: 8px; margin-top: 12px; }
+  .six form input { flex: 1; min-width: 0; height: 40px; border-radius: 99px; border: .6px solid var(--hair); background: rgba(255,255,255,.04); color: var(--text); padding: 0 14px; font: 15px -apple-system, system-ui; }
+  .six form button { height: 40px; padding: 0 16px; border-radius: 99px; border: 0; background: var(--gold); color: #000; font: 600 14px -apple-system, system-ui; }
+  .six .empty6 { color: var(--dim); font-size: 14px; margin: 0; }
   .teamnote { color: var(--dim); font-size: 14px; margin: 4px 2px 14px; }
   .tperson { display: flex; align-items: baseline; gap: 8px; margin: 18px 2px 8px; font: 600 17px/1.2 -apple-system, system-ui; }
   .tperson span { color: var(--dim); font: 500 12px/1 ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; }
@@ -423,6 +439,7 @@
     </header>
     <div id="webHint" class="webhint glass" hidden><span>This is the web version. For voice, use the <b>Arc app</b>: the gold reactor icon on your home screen (no WEB badge).</span><button id="webHintOk" aria-label="Got it">Got it</button></div>
 
+    <div id="six"></div>
     <input id="find" class="find glass" type="search" placeholder="Search everything" autocomplete="off" enterkeyhint="search">
     <div class="section" id="inboxHead">Inbox</div>
     <div id="inbox"></div>
@@ -757,7 +774,10 @@ function render(data) {
 function demoData() {
   const now = Date.now(), t = (m) => new Date(now - m * 60e3).toISOString();
   return {
-    state: { mode: 'shadow', heartbeat: t(0) },
+    state: { mode: 'shadow', heartbeat: t(0), six_batch: JSON.stringify({ convo: 'six', items: [
+      { n: 1, line: 'Reply to Carly: Thursday mornings still work for the Year 1 practical. Send it?', kind: 'draft_email', action_id: 'd1' },
+      { n: 2, line: 'The Amazon shelving order: business or personal?', kind: 'question', action_id: 'd2' },
+      { n: 3, line: 'Sign in once at https://business.apple.com so Doki can finish the Macs.', kind: 'todo', todo_id: 'td1' } ] }) },
     cards: [
       { id: 'd1', vault: 'NAKH', kind: 'draft_email', agent: 'Dean', title: 'Reply to Carly about the January timetable', why: 'She asked if Thursday mornings still work for the Year 1 practical.', detail: 'To Carly\n\nHi Carly,\n\nThursday mornings still work. I\'ll confirm the room by Friday.\n\nThanks,\nHussain' },
       { id: 'd2', vault: 'Money', kind: 'question', agent: 'Mint', title: 'Is the Amazon order for the shelving business or personal?', why: 'Shipped to Sherwood Park, $214. Tech and construction usually count as business.' },
@@ -783,6 +803,7 @@ function demoData() {
     activity: [{ title: 'Filed 3 receipts', status: 'shadow', at: t(4) }, { title: 'Drafted reply to Carly', status: 'awaiting', at: t(12) }],
     jobs: [],
     convos: [
+      { id: 'six', title: 'Six', owner: 'chief', agents: ['chief'], state: 'needs_you', autonomy: 'check', summary: '3 things for you.', last_at: t(1), created_at: t(600) },
       { id: 'cv1', title: 'Office computers ready', owner: 'chief', agents: ['chief', 'systems', 'nakh'], state: 'needs_you', autonomy: 'check', summary: 'Plan is ready: Doki enrols the Macs, Dean sets up teacher accounts. Waiting on your Go.', last_at: t(3), created_at: t(300) },
       { id: 'cv2', title: 'Apple Business: Microsoft sign in turned on', owner: 'systems', agents: ['systems', 'guardian'], state: 'needs_you', autonomy: 'check', summary: 'Did you turn this on at 4:43 pm? If not, Doki locks it down.', last_at: t(40), created_at: t(45) },
       { id: 'cv3', title: 'IICanada Sep to Nov funds', owner: 'money', agents: ['money'], state: 'waiting', waiting_on: 'Nevin', autonomy: 'auto', summary: 'Asked Nevin which day the money landed.', last_at: t(60), created_at: t(65) },
@@ -946,9 +967,44 @@ $('team').addEventListener('click', (e) => {
   const words = b.dataset.tact === 'nudge' ? `Nudge ${v.waiting_on} on this.` : "I'll take this myself.";
   sayIn(v, words); toast(b.dataset.tact === 'nudge' ? `Nudging ${v.waiting_on}.` : "It's yours. Your steps will show in the Inbox.");
 });
+// Six: the one voice. A numbered batch (op_state six_batch) pinned on top; he answers in plain words or taps.
+function sixBatch(data) { try { return JSON.parse((data.state || {}).six_batch || '{}'); } catch { return {}; } }
+function sixConvo(data) { const b = sixBatch(data); return b.convo ? (data.convos || []).find((v) => v.id === b.convo) : null; }
+const APPROVAL = /^(payment|pay|delete|purge|draft_email|send|sign)/;
+function renderSix(data) {
+  const el = $('six'), b = sixBatch(data), v = sixConvo(data);
+  if (!b.convo) { el.innerHTML = ''; el.className = ''; return; }
+  if (el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  const items = (b.items || []).map((it) => {
+    const c = it.action_id ? (data.cards || []).find((x) => x.id === it.action_id) : null;
+    const td = it.todo_id ? (data.todos || []).find((x) => x.id === it.todo_id) : null;
+    let act = '';
+    if (c && c.kind === 'draft_email') act = `<div class="qa"><button class="y" data-sopen="card:${esc(c.id)}">Look at it</button><button data-qc6="${esc(c.id)}" data-a="mine">I'll answer it</button></div>`;
+    else if (c && APPROVAL.test(c.kind || it.kind || '')) act = `<div class="qa"><button class="y" data-sopen="card:${esc(c.id)}">Look at it</button></div>`;
+    else if (c && /\bor\b/i.test(it.line)) act = '';   // an either/or question: he answers in words below
+    else if (c) act = `<div class="qa"><button class="y" data-qc6="${esc(c.id)}" data-a="yes">&#10003; Yes</button><button data-qc6="${esc(c.id)}" data-a="no">No</button></div>`;
+    else if (td && !td.done) act = `<div class="qa"><button class="y" data-std="${esc(td.id)}">&#10003; Done</button></div>`;
+    return `<div class="si"><span class="sn">${esc(it.n)}</span><div class="sw"><p>${linky(it.line)}</p>${act}</div></div>`; }).join('');
+  el.className = 'six glass';
+  el.innerHTML = `<div class="sh">${glyph('chief', 28)}<b>Six${(b.items || []).length ? ` · ${(b.items || []).length} for you` : ''}</b>${v ? '<button data-sopen="six">Open</button>' : ''}</div>`
+    + (items || '<p class="empty6">Nothing for you right now.</p>')
+    + (v ? `<form data-sform="1"><input placeholder="Answer in plain words, like 1 yes, 3 personal" enterkeyhint="send"><button>Send</button></form>` : '');
+}
+$('six').addEventListener('click', (e) => {
+  if (e.target.closest('a.lk')) return;
+  const o = e.target.closest('[data-sopen]'); if (o) { const id = o.dataset.sopen === 'six' ? sixBatch(state).convo : o.dataset.sopen; openConvoView(id); return; }
+  const q = e.target.closest('[data-qc6]'); if (q) { if (q.dataset.a === 'mine') answerCard(q.dataset.qc6, 'reply', I_ANSWER); else answerCard(q.dataset.qc6, q.dataset.a); return; }
+  const t = e.target.closest('[data-std]'); if (t) { const d = (state.todos || []).find((x) => x.id === t.dataset.std); if (!d) return; d.done = true; render(state); toast('Done.');
+    if (!DEMO) rpc('op_app_todo', { p_id: d.id, p_done: true }).then(() => OpLive.changed(), () => { d.done = false; render(state); toast('Did not save. Try again.'); }); }
+});
+$('six').addEventListener('submit', (e) => {
+  e.preventDefault(); const i = e.target.querySelector('input'), t = i.value.trim(); if (!t) return;
+  const v = sixConvo(state); if (!v) return; i.value = ''; i.blur(); sayIn(v, t); toast('Sent to Six.');
+});
 function renderInbox(data) {
-  renderTeam(data); renderDoing(data);
-  const convos = (data.convos || []).filter((v) => !isTeam(data, v));
+  renderSix(data); renderTeam(data); renderDoing(data);
+  const six = sixBatch(data).convo;
+  const convos = (data.convos || []).filter((v) => !isTeam(data, v) && v.id !== six);
   const runningList = (v) => / running list$/.test(v.title || '');
   const rank = (v) => v.state === 'done' ? 4 : convoNeeds(data, v) ? 0 : v.pinned ? 1 : runningList(v) ? 3 : 2;
   const q = FIND.trim().toLowerCase();
