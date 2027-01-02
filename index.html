@@ -840,6 +840,7 @@ function renderRoom(data, evRow) {
   $('roomGlyph').innerHTML = glyph(a.id, 34, a.state === 'working');
   $('roomText').placeholder = `Message ${a.name}`;
   $('roomAsk').querySelector('.al').textContent = `Talk to ${a.name}`;
+  $('roomAsk').hidden = true; $('roomAsk').style.display = 'none';   // one voice: watch only, he talks to Six
   const jobs = (data.jobs || []).filter((j) => j.agent === a.id);
   const open = jobs.filter((j) => j.status === 'open' || j.status === 'waiting');
   const closed = jobs.filter((j) => j.status === 'done' || j.status === 'dropped');

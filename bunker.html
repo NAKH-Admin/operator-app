@@ -3647,7 +3647,7 @@ function showPanel(id) {
     <p class="now">${a.state === 'working' ? '<b>Working:</b> ' + esc(a.doing || '') : 'On break' + (last ? ' · last: ' + esc(last.text) : '')}</p>
     ${a.open_cards ? `<p class="now" style="background:rgba(239,138,128,.16)">${a.open_cards} ${a.open_cards === 1 ? 'card needs' : 'cards need'} you</p>` : ''}
     <h3>Jobs</h3>${jobs.map((j) => `<div class="job">${esc(j.title)}<small>${j.status === 'waiting' ? 'Waiting on ' + esc(j.waiting_on || 'someone') : 'Open'}${j.due ? ' · due ' + esc(j.due) : ''}</small></div>`).join('') || '<div class="job">No open jobs</div>'}`;
-  $('parc').href = './#room=' + encodeURIComponent(id); $('parc').textContent = `Talk to ${NAMES[id] || a.name} in Arc`;
+  $('parc').hidden = true;   // one voice: the Bunker is watch only; he talks to Six in Arc
   $('panel').classList.add('show');
 }
 setInterval(() => { if (panelFor && $('panel').classList.contains('show')) showPanel(panelFor); }, 5000);
