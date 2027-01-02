@@ -299,7 +299,8 @@
   .six .sw { flex: 1; min-width: 0; }
   .six .sw p { margin: 0; font-size: 15px; line-height: 1.4; }
   .six .qa { display: flex; gap: 8px; margin-top: 8px; }
-  .six .qa button { flex: 1; height: 36px; border-radius: 99px; border: .6px solid var(--hair); background: none; color: var(--text); font: 600 14px/1 -apple-system, system-ui; }
+  .six .qa a { display: flex; align-items: center; justify-content: center; text-decoration: none; box-sizing: border-box; }
+  .six .qa button, .six .qa a { flex: 1; height: 36px; border-radius: 99px; border: .6px solid var(--hair); background: none; color: var(--text); font: 600 14px/1 -apple-system, system-ui; }
   .six .qa .y { background: linear-gradient(180deg, var(--yes), #93B579); color: rgba(0,0,0,.85); border: 0; }
   .six form { display: flex; gap: 8px; margin-top: 12px; }
   .six form input { flex: 1; min-width: 0; height: 40px; border-radius: 99px; border: .6px solid var(--hair); background: rgba(255,255,255,.04); color: var(--text); padding: 0 14px; font: 15px -apple-system, system-ui; }
@@ -777,7 +778,7 @@ function demoData() {
     state: { mode: 'shadow', heartbeat: t(0), six_batch: JSON.stringify({ convo: 'six', items: [
       { n: 1, line: 'Reply to Carly: Thursday mornings still work for the Year 1 practical. Send it?', kind: 'draft_email', action_id: 'd1' },
       { n: 2, line: 'The Amazon shelving order: business or personal?', kind: 'question', action_id: 'd2' },
-      { n: 3, line: 'Sign in once at https://business.apple.com so Doki can finish the Macs.', kind: 'todo', todo_id: 'td1' } ] }) },
+      { n: 3, line: 'Sign in once at https://business.apple.com so Doki can finish the Macs.', kind: 'todo', todo_id: 'td1', link: 'https://business.apple.com', host: 'business.apple.com' } ] }) },
     cards: [
       { id: 'd1', vault: 'NAKH', kind: 'draft_email', agent: 'Dean', title: 'Reply to Carly about the January timetable', why: 'She asked if Thursday mornings still work for the Year 1 practical.', detail: 'To Carly\n\nHi Carly,\n\nThursday mornings still work. I\'ll confirm the room by Friday.\n\nThanks,\nHussain' },
       { id: 'd2', vault: 'Money', kind: 'question', agent: 'Mint', title: 'Is the Amazon order for the shelving business or personal?', why: 'Shipped to Sherwood Park, $214. Tech and construction usually count as business.' },
@@ -984,7 +985,8 @@ function renderSix(data) {
     else if (c && APPROVAL.test(c.kind || it.kind || '')) act = `<div class="qa"><button class="y" data-sopen="card:${esc(c.id)}">Look at it</button></div>`;
     else if (c && /\bor\b/i.test(it.line)) act = '';   // an either/or question: he answers in words below
     else if (c) act = `<div class="qa"><button class="y" data-qc6="${esc(c.id)}" data-a="yes">&#10003; Yes</button><button data-qc6="${esc(c.id)}" data-a="no">No</button></div>`;
-    else if (td && !td.done) act = `<div class="qa"><button class="y" data-std="${esc(td.id)}">&#10003; Done</button></div>`;
+    else if (td && !td.done) { const ok = /^https:\/\/[^\s"'<>]+$/i.test(it.link || '');
+      act = `<div class="qa">${ok ? `<a href="${esc(it.link)}" target="_blank" rel="noopener noreferrer">Open ${esc(it.host || '')}</a>` : ''}<button class="y" data-std="${esc(td.id)}">&#10003; Done</button></div>`; }
     return `<div class="si"><span class="sn">${esc(it.n)}</span><div class="sw"><p>${linky(it.line)}</p>${act}</div></div>`; }).join('');
   el.className = 'six glass';
   el.innerHTML = `<div class="sh">${glyph('chief', 28)}<b>Six${(b.items || []).length ? ` · ${(b.items || []).length} for you` : ''}</b>${v ? '<button data-sopen="six">Open</button>' : ''}</div>`
