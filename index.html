@@ -828,7 +828,8 @@ function renderInbox(data) {
   const convos = data.convos || [];
   $('inboxHead').hidden = $('inbox').hidden = !convos.length;
   if (!convos.length) { if (openConvo) closeConvo(); return; }
-  const rank = (v) => v.state === 'done' ? 3 : convoNeeds(data, v) ? 0 : v.pinned ? 1 : 2;
+  const runningList = (v) => / running list$/.test(v.title || '');
+  const rank = (v) => v.state === 'done' ? 4 : convoNeeds(data, v) ? 0 : v.pinned ? 1 : runningList(v) ? 3 : 2;
   const list = convos.slice().sort((a, b) => rank(a) - rank(b) || tms(b.last_at) - tms(a.last_at));
   const live = list.filter((v) => v.state !== 'done'), done = list.filter((v) => v.state === 'done');
   const needN = live.filter((v) => convoNeeds(data, v)).length;
@@ -859,11 +860,20 @@ function renderConvo(data) {
   const mine = todos.filter((d) => d.who === 'you'), theirs = todos.filter((d) => d.who !== 'you');
   const todoHtml = (d) => `<div class="todo ${d.done ? 'done' : ''}" data-todo="${esc(d.id)}"><i>${d.done ? '&#10003;' : ''}</i><span>${esc(d.text)}${d.who !== 'you' ? `<small>${esc(d.who)}</small>` : ''}</span></div>`;
   const items = [];
+  // The Crew also posts his words and the agent's answer (ref = the ask), so show each once.
+  const vp = (data.posts || []).filter((x) => x.convo === v.id);
+  const postedYou = new Set(vp.filter((p) => p.who === 'you').map((p) => p.ref)), postedThem = new Set(vp.filter((p) => p.who !== 'you').map((p) => p.ref));
   for (const r of convoAsks(data, v.id)) {
-    items.push({ at: r.created_at, html: `<div class="msg you">${r.text.startsWith(GO) ? 'Go ahead' : esc(plainAsk(r.text))}</div>` });
-    items.push({ at: r.updated_at || r.created_at, html: r.status === 'new' || r.status === 'working' ? `<div class="msg them working">${esc(toName(r.agent || 'chief'))} is on it…</div>` : r.reply ? `<div class="msg them">${esc(r.reply)}</div>` : '' });
+    if (!postedYou.has(r.id)) items.push({ at: r.created_at, html: `<div class="msg you">${r.text.startsWith(GO) ? 'Go ahead' : esc(plainAsk(r.text))}</div>` });
+    const pend = r.status === 'new' || r.status === 'working';
+    if (pend || !postedThem.has(r.id)) items.push({ at: r.updated_at || r.created_at, html: pend ? `<div class="msg them working">${esc(toName(r.agent || 'chief'))} is on it…</div>` : r.reply ? `<div class="msg them">${esc(r.reply)}</div>` : '' });
   }
-  for (const p of (data.posts || []).filter((x) => x.convo === v.id)) {
+  const lastStep = (p) => (p || '').trim().split('\n').pop().replace(/^\d{4}-\d{2}-\d{2}\s*/, '');
+  for (const j of (data.jobs || []).filter((x) => x.convo === v.id)) {
+    const st = j.status === 'waiting' ? `waiting on ${j.waiting_on || 'someone'}` : j.status === 'open' ? 'working on it' : j.status;
+    items.push({ at: j.created_at, html: `<div class="post">${glyph(j.agent, 22, j.status === 'open')}<div class="pw"><b>${esc(toName(j.agent))}</b> ${esc(j.title)}<em>${esc(st)}</em>${lastStep(j.progress) ? `<br><span>${esc(lastStep(j.progress))}</span>` : ''}</div></div>` });
+  }
+  for (const p of vp) {
     const who = p.who === 'you' ? 'You' : toName(p.who);
     items.push({ at: p.at, html: p.who === 'you' ? `<div class="msg you">${esc(p.text)}</div>`
       : `<div class="post ${esc(p.kind)}">${glyph(p.who, 22)}<div class="pw">${p.kind === 'plan' || p.kind === 'done' ? esc(p.text) : `<b>${esc(who)}</b> ${esc(p.text)}`}<em>${ago(p.at)}</em></div></div>` });
@@ -1503,6 +1513,7 @@ function followLink() {
   const room = h.get('room'), card = h.get('card'), screen = h.get('screen');
   if (!room && !card && !screen) return;
   history.replaceState(null, '', location.pathname + location.search);
+  if (screen && screen.startsWith('convo:')) { closeScreen(); closeRoom(); openConvoView(screen.slice(6)); return; }
   if (screen) { showScreen(screen); return; }
   closeScreen();
   if (room) { openRoom(room); return; }
