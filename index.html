@@ -321,6 +321,8 @@
   .find::placeholder { color: var(--faint); }
   .cv:has(.qa) { border-color: rgba(201,169,110,.45); }
   .cv .q { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: rgba(201,169,110,.1); color: var(--text); font-size: 14.5px; }
+  a.lk { color: var(--cyan); text-decoration: underline; text-underline-offset: 2px; word-break: break-all; }
+  .todo a.lk { position: relative; z-index: 1; }
   .cv .qa { display: flex; gap: 8px; margin-top: 8px; }
   .cv .qa button { flex: 1; height: 38px; border-radius: 99px; border: .6px solid var(--hair); background: none; color: var(--text); font: 600 14px/1 -apple-system, system-ui; }
   .cv .qa .y { background: linear-gradient(180deg, var(--yes), #93B579); color: rgba(0,0,0,.85); border: 0; }
@@ -496,6 +498,8 @@ const TOKEN = store.get('op_token');
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Agent text with its links tappable (https only), so "your click" steps open the right page.
+const linky = (s) => esc(s).replace(/https:\/\/[^\s<>"']+[^\s<>"'.,;:!?)]/g, (u) => `<a class="lk" href="${u}" target="_blank" rel="noopener noreferrer">${u.replace(/^https:\/\/(www\.)?/, '').slice(0, 48)}</a>`);
 
 async function rpc(fn, args) {
   const res = await fetch(`${CONFIG.supabaseUrl}/rest/v1/rpc/${fn}`, {
@@ -851,6 +855,8 @@ function quickHtml(data, v) {
   const c = convoCards(data, v.id).find((x) => !isWorking(x));
   if (c) return `<p class="q">${esc(c.title)}</p><div class="qa">${c.kind === 'draft_email' ? '<button data-open="1">Look at it</button>' : `<button class="y" data-qc="${esc(c.id)}" data-a="yes">&#10003; Yes</button><button data-qc="${esc(c.id)}" data-a="no">No</button>`}</div>`;
   if (convoWaiting(data, v)) return `<p class="q">Plan is ready</p><div class="qa"><button class="y" data-qgo="${esc(v.id)}">&#10003; Go</button><button data-open="1">See the plan</button></div>`;
+  const td = (data.todos || []).find((d) => d.convo === v.id && d.who === 'you' && !d.done);
+  if (td) return `<p class="q">Your turn: ${linky(td.text)}</p><div class="qa"><button class="y" data-qtodo="${esc(td.id)}">&#10003; Done</button><button data-open="1">Open</button></div>`;
   return '';
 }
 function renderInbox(data) {
@@ -895,7 +901,7 @@ $('find').addEventListener('input', (e) => { FIND = e.target.value; if (state) r
 $('chipCrew').addEventListener('click', () => { $('crewView').classList.add('show'); });
 $('crewClose').addEventListener('click', () => $('crewView').classList.remove('show'));
 function askCardHtml(c) {
-  return `<div class="ask-card glass" data-card="${esc(c.id)}"><p class="t">${esc(c.title)}</p>${c.why ? `<p class="y">${esc(c.why)}</p>` : ''}${c.detail ? `<p class="y">${esc(c.detail)}</p>` : ''}
+  return `<div class="ask-card glass" data-card="${esc(c.id)}"><p class="t">${esc(c.title)}</p>${c.why ? `<p class="y">${linky(c.why)}</p>` : ''}${c.detail ? `<p class="y">${linky(c.detail)}</p>` : ''}
     ${c.kind === 'draft_email' && /^(NAKH|KAY)/.test(c.vault || '') ? `<button type="button" class="view-email" data-id="${esc(c.id)}">View email and send</button>` : ''}
     <div class="acts"><button class="pill yes" data-ca="yes">&#10003; Yes</button><button class="pill no" data-ca="no">&#10005; No</button></div>
     <form class="edit-line"><input placeholder="Or say what to change" enterkeyhint="send"><button>Send</button></form></div>`;
@@ -918,7 +924,7 @@ function renderConvo(data) {
   $('cvDone').textContent = v.state === 'done' ? 'Reopen' : 'Done';
   const todos = (data.todos || []).filter((d) => d.convo === v.id);
   const mine = todos.filter((d) => d.who === 'you'), theirs = todos.filter((d) => d.who !== 'you');
-  const todoHtml = (d) => `<div class="todo ${d.done ? 'done' : ''}" data-todo="${esc(d.id)}"><i>${d.done ? '&#10003;' : ''}</i><span>${esc(d.text)}${d.who !== 'you' ? `<small>${esc(d.who)}</small>` : ''}</span></div>`;
+  const todoHtml = (d) => `<div class="todo ${d.done ? 'done' : ''}" data-todo="${esc(d.id)}"><i>${d.done ? '&#10003;' : ''}</i><span>${linky(d.text)}${d.who !== 'you' ? `<small>${esc(d.who)}</small>` : ''}</span></div>`;
   const items = [];
   // The Crew also posts his words and the agent's answer (ref = the ask), so show each once.
   const vp = (data.posts || []).filter((x) => x.convo === v.id);
@@ -926,7 +932,7 @@ function renderConvo(data) {
   for (const r of convoAsks(data, v.id)) {
     if (!postedYou.has(r.id)) items.push({ at: r.created_at, html: `<div class="msg you">${r.text.startsWith(GO) ? 'Go ahead' : esc(plainAsk(r.text))}</div>` });
     const pend = r.status === 'new' || r.status === 'working';
-    if (pend || !postedThem.has(r.id)) items.push({ at: r.updated_at || r.created_at, html: pend ? `<div class="msg them working">${esc(toName(r.agent || 'chief'))} is on it…</div>` : r.reply ? `<div class="msg them">${esc(r.reply)}</div>` : '' });
+    if (pend || !postedThem.has(r.id)) items.push({ at: r.updated_at || r.created_at, html: pend ? `<div class="msg them working">${esc(toName(r.agent || 'chief'))} is on it…</div>` : r.reply ? `<div class="msg them">${linky(r.reply)}</div>` : '' });
   }
   const lastStep = (p) => (p || '').trim().split('\n').pop().replace(/^\d{4}-\d{2}-\d{2}\s*/, '');
   for (const j of (data.jobs || []).filter((x) => x.convo === v.id)) {
@@ -936,7 +942,7 @@ function renderConvo(data) {
   for (const p of vp) {
     const who = p.who === 'you' ? 'You' : toName(p.who);
     items.push({ at: p.at, html: p.who === 'you' ? `<div class="msg you">${esc(p.text)}</div>`
-      : `<div class="post ${esc(p.kind)}">${glyph(p.who, 22)}<div class="pw">${p.kind === 'plan' || p.kind === 'done' ? esc(p.text) : `<b>${esc(who)}</b> ${esc(p.text)}`}<em>${ago(p.at)}</em></div></div>` });
+      : `<div class="post ${esc(p.kind)}">${glyph(p.who, 22)}<div class="pw">${p.kind === 'plan' || p.kind === 'done' ? linky(p.text) : `<b>${esc(who)}</b> ${linky(p.text)}`}<em>${ago(p.at)}</em></div></div>` });
   }
   for (const c of convoCards(data, v.id)) {
     items.push({ at: c.created_at, html: isWorking(c) ? `<div class="post">${glyph(agentIdByName(data, c.agent) || 'chief', 22, true)}<div class="pw"><b>${esc(c.agent || 'Arc')}</b> is working on “${esc(c.title)}”</div></div>`
@@ -959,6 +965,10 @@ $('cvClose').addEventListener('click', closeConvo);
 $('inbox').addEventListener('click', (e) => {
   if (e.target.closest('[data-more]') || e.target.closest('[data-done]')) { INBOX_ALL = !INBOX_ALL; if (state) renderInbox(state); return; }
   const qc = e.target.closest('[data-qc]'); if (qc) { e.stopPropagation(); qc.closest('.cv').classList.add('leaving'); answerCard(qc.dataset.qc, qc.dataset.a); return; }
+  if (e.target.closest('a.lk')) { e.stopPropagation(); return; }
+  const qt = e.target.closest('[data-qtodo]');
+  if (qt) { e.stopPropagation(); const d = (state.todos || []).find((x) => x.id === qt.dataset.qtodo); if (d) { d.done = true; render(state); toast('Done. They take it from here.');
+    if (!DEMO) rpc('op_app_todo', { p_id: d.id, p_done: true }).then(() => OpLive.changed(), () => { d.done = false; render(state); toast('Did not save. Try again.'); }); } return; }
   const qg = e.target.closest('[data-qgo]'); if (qg) { openConvo = qg.dataset.qgo; convoSend('go'); openConvo = null; toast('Go. They are on it.'); return; }
   const r = e.target.closest('.cv[data-cv]'); if (r) openConvoView(r.dataset.cv);
 });
@@ -987,6 +997,7 @@ $('cvText').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shi
 $('cvText').addEventListener('input', (e) => { const t = e.target; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 140) + 'px'; });
 $('cvBody').addEventListener('click', async (e) => {
   if (e.target.closest('[data-go]')) return convoSend('go');
+  if (e.target.closest('a.lk')) return;
   const td = e.target.closest('.todo');
   if (td) {
     const d = (state.todos || []).find((x) => x.id === td.dataset.todo); if (!d) return;
