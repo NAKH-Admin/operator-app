@@ -39,7 +39,7 @@
       case 'op_activity':
         state.activity = (del ? drop(state.activity || [], row) : upsert(state.activity || [], row)).sort(byDesc('at')).slice(0, 25); break;
       case 'op_requests': {
-        const r = del ? row : { id: row.id, created_at: row.created_at, text: row.text, status: row.status, reply: row.reply, agent: row.agent };
+        const r = del ? row : { id: row.id, created_at: row.created_at, updated_at: row.updated_at, text: row.text, status: row.status, reply: row.reply, agent: row.agent, parent: row.parent, convo: row.convo };
         state.requests = (del ? drop(state.requests || [], r) : upsert(state.requests || [], r)).sort(byDesc('created_at')).slice(0, 60); break;
       }
       case 'op_agents':
@@ -54,6 +54,17 @@
         state.jobs = jobs.sort((a, b) => (done(a) - done(b)) || String(a.due || '9999').localeCompare(String(b.due || '9999')) || String(a.created_at).localeCompare(String(b.created_at)));
         break;
       }
+      case 'op_convos': {
+        const keep = (v) => v.state !== 'archived' && (v.state !== 'done' || Date.now() - new Date(v.last_at || 0) < 14 * DAY);
+        let convos = drop(state.convos || [], row);
+        if (!del && keep(row)) convos.push(row);
+        state.convos = convos.sort(byDesc('last_at'));
+        break;
+      }
+      case 'op_convo_posts':
+        state.posts = (del ? drop(state.posts || [], row) : upsert(state.posts || [], row)).sort((a, b) => String(a.at).localeCompare(String(b.at))); break;
+      case 'op_todos':
+        state.todos = (del ? drop(state.todos || [], row) : upsert(state.todos || [], row)).sort((a, b) => (a.ord || 0) - (b.ord || 0)); break;
       default: break; // op_projects and anything new: callers reload what they show
     }
     return state;

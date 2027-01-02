@@ -316,6 +316,50 @@
   .msg.you { margin-left: auto; background: rgba(201,169,110,.16); border: .6px solid rgba(201,169,110,.3); border-bottom-right-radius: 6px; }
   .msg.them { background: var(--panel); border: .6px solid var(--line); border-bottom-left-radius: 6px; }
   .msg.them.working { color: var(--gold); }
+  /* Inbox: one conversation per piece of work (supabase/008) */
+  .away { padding: 12px 16px; border-radius: 16px; font-size: 14px; color: var(--dim); margin-bottom: 10px; }
+  .away b { color: var(--text); font-weight: 600; }
+  .cv { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 18px; margin-bottom: 8px; cursor: pointer; }
+  .cv .cm { flex: 1; min-width: 0; }
+  .cv .ct { display: flex; gap: 8px; align-items: baseline; }
+  .cv .ct b { flex: 1; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cv .ct span { font: 500 11px/1 var(--mono); color: var(--faint); }
+  .cv .cs { margin: 5px 0 0; font-size: 13.5px; color: var(--dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .cv .st { display: inline-block; margin-top: 7px; font: 500 9.5px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; padding: 5px 8px; border-radius: 99px; border: .6px solid var(--line); color: var(--dim); }
+  .cv .st.needs_you { color: #0B0A09; background: var(--gold); border-color: var(--gold); }
+  .cv .st.working { color: var(--cyan); border-color: rgba(112,227,240,.3); }
+  .cv .st.waiting { color: var(--gold-hi); border-color: var(--hair); }
+  .cv.unread .ct b::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); margin-right: 7px; vertical-align: middle; box-shadow: 0 0 6px var(--cyan); }
+  .cv.done { opacity: .55; }
+  .cvmore { display: block; width: 100%; padding: 10px; border: 0; background: none; color: var(--gold); font: 500 13px/1 -apple-system, system-ui; }
+  #convo .cvtools { display: flex; gap: 8px; align-items: center; margin: 0 20px; padding: 10px 0 4px; flex-wrap: wrap; }
+  #convo .who { display: flex; gap: 4px; margin-right: auto; }
+  .seg { display: flex; border: .6px solid var(--hair); border-radius: 99px; overflow: hidden; }
+  .seg button { border: 0; background: none; color: var(--dim); padding: 8px 12px; font: 500 12.5px/1 -apple-system, system-ui; }
+  .seg button.on { background: rgba(201,169,110,.2); color: var(--gold-hi); }
+  .cvdone { border: .6px solid var(--hair); background: none; color: var(--dim); border-radius: 99px; padding: 8px 12px; font: 500 12.5px/1 -apple-system, system-ui; }
+  .todos { padding: 12px 14px; border-radius: 16px; margin: 10px 0; }
+  .todos h4 { margin: 0 0 6px; font: 500 10px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--gold); }
+  .todo { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; font-size: 15px; cursor: pointer; }
+  .todo i { flex: none; width: 20px; height: 20px; border-radius: 6px; border: 1.2px solid var(--gold); margin-top: 1px; display: grid; place-items: center; font-style: normal; font-size: 13px; color: #0B0A09; }
+  .todo.done i { background: var(--gold); }
+  .todo.done span { color: var(--faint); text-decoration: line-through; }
+  .todo small { color: var(--faint); font: 500 10px/1.6 var(--mono); letter-spacing: .1em; text-transform: uppercase; margin-left: 6px; }
+  .post { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; font-size: 14px; color: var(--dim); }
+  .post .pw { flex: 1; }
+  .post .pw b { color: var(--text); font-weight: 600; }
+  .post .pw em { font-style: normal; color: var(--faint); font: 500 10.5px/1 var(--mono); margin-left: 6px; }
+  .post.plan .pw, .post.done .pw { color: var(--text); white-space: pre-wrap; background: var(--panel); border: .6px solid var(--line); padding: 11px 14px; border-radius: 18px; border-bottom-left-radius: 6px; }
+  .post.done .pw { border-color: rgba(179,211,148,.35); }
+  .day { text-align: center; font: 500 10px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); margin: 18px 0 8px; }
+  .ask-card { padding: 14px; border-radius: 18px; margin: 10px 0; border: .6px solid var(--gold); }
+  .ask-card .t { font-size: 15.5px; font-weight: 600; margin: 0; }
+  .ask-card .y { color: var(--dim); font-size: 13.5px; margin: 6px 0 0; white-space: pre-wrap; }
+  .ask-card .acts { display: flex; gap: 8px; margin-top: 12px; }
+  .ask-card .acts .pill { flex: 1; }
+  .gobar { display: flex; gap: 8px; align-items: center; margin: 4px 0 10px; }
+  .gobar button { border: 0; border-radius: 99px; padding: 10px 18px; font: 600 14px/1 -apple-system, system-ui; background: linear-gradient(180deg, var(--yes), #93B579); color: rgba(0,0,0,.85); }
+  .gobar span { color: var(--faint); font-size: 13px; }
   .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 120px); transform: translateX(-50%) translateY(20px); opacity: 0; z-index: 30;
     display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-radius: 99px; font-size: 14px; font-weight: 600; transition: all .3s cubic-bezier(.2,.8,.2,1); pointer-events: none; }
   .toast::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 6px var(--cyan); }
@@ -344,6 +388,9 @@
       <div class="chips"><button id="chipBrief" data-screen="brief">Brief</button><button id="chipNeeds" data-screen="needs">Needs</button><button id="chipWrap" data-screen="wrap" hidden>Wrap</button></div>
     </header>
     <div id="webHint" class="webhint glass" hidden><span>This is the web version. For voice, use the <b>Arc app</b>: the gold reactor icon on your home screen (no WEB badge).</span><button id="webHintOk" aria-label="Got it">Got it</button></div>
+
+    <div class="section" id="inboxHead" hidden>Inbox</div>
+    <div id="inbox" hidden></div>
 
     <div class="section" id="needsHead"><span id="needsLabel">Needs you</span><button class="viewtog" id="viewTog" type="button">One at a time</button></div>
     <div id="cards"></div>
@@ -403,6 +450,16 @@
       </div>
       <div class="voice"><p class="mono vl">Listening</p><p class="vt"></p><div class="vb"><button type="button" class="send">&#8593; Send</button><button type="button" class="redo">&#8634; Redo</button></div></div>
       <form id="roomForm" class="ask"><textarea id="roomText" rows="1" placeholder="Message" enterkeyhint="send"></textarea><button type="submit" aria-label="Send">&#8593;</button></form>
+    </div>
+  </div>
+  <div id="convo" class="room">
+    <header><h2 id="cvTitle"></h2><button id="cvClose" aria-label="Close">&#10005;</button></header>
+    <div class="cvtools"><span class="who" id="cvWho"></span>
+      <div class="seg" id="cvAuto"><button data-v="check">Check with me</button><button data-v="auto">Handle it</button></div>
+      <button class="cvdone" id="cvDone">Done</button></div>
+    <div id="cvBody" class="body"></div>
+    <div class="asker glass">
+      <form id="cvForm" class="ask show"><textarea id="cvText" rows="1" placeholder="Reply, or say go" enterkeyhint="send"></textarea><button type="submit" aria-label="Send">&#8593;</button></form>
     </div>
   </div>
   <div id="toast" class="toast glass"></div>
@@ -630,6 +687,7 @@ function render(data) {
     </div>`;
   }).join('');
   if (openAgent) renderRoom(data, evRow);
+  renderInbox(data);
   $('events').innerHTML = (data.events || []).slice(0, 15).map(evRow).join('') || '<div class="row"><span class="t">Quiet so far</span></div>';
 
   if (!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#requests'))) renderAsks(data);
@@ -660,6 +718,7 @@ function demoData() {
     cards: [
       { id: 'd1', vault: 'NAKH', kind: 'draft_email', agent: 'Dean', title: 'Reply to Carly about the January timetable', why: 'She asked if Thursday mornings still work for the Year 1 practical.', detail: 'To Carly\n\nHi Carly,\n\nThursday mornings still work. I\'ll confirm the room by Friday.\n\nThanks,\nHussain' },
       { id: 'd2', vault: 'Money', kind: 'question', agent: 'Mint', title: 'Is the Amazon order for the shelving business or personal?', why: 'Shipped to Sherwood Park, $214. Tech and construction usually count as business.' },
+      { id: 'd4', vault: 'NAKH', kind: 'question', agent: 'Volt', convo: 'cv2', title: 'Did you turn on Microsoft sign in for nakhinstitute.com at 4:43 pm?', why: 'Apple Business says federation was enabled. If it was not you, Doki turns it off and checks the admin log.', created_at: t(40) },
       { id: 'd3', vault: 'Home', kind: 'create_task', agent: 'Alfred', title: "Book the M5's winter service at Edmonton BMW", why: 'Due this month. Two openings next week.' },
     ],
     crew: [
@@ -675,9 +734,30 @@ function demoData() {
       { id: 'e3', at: t(18), agent: 'guardian', type: 'finished', text: 'Sweep: nothing dropped' },
       { id: 'e4', at: t(36), agent: 'home', type: 'finished', text: 'Amazon parcel out for delivery' },
     ],
-    requests: [{ id: 'r1', text: "What's on tomorrow?", status: 'done', reply: 'Two classes in the morning, then you are free after 1.', created_at: t(2) }],
+    requests: [{ id: 'r1', text: "What's on tomorrow?", status: 'done', reply: 'Two classes in the morning, then you are free after 1.', created_at: t(2) },
+      { id: 'r4', convo: 'cv1', agent: 'chief', text: "Get all the office computers ready\n\n" + "Check with me first: tell me what you'll do and wait for my go.", status: 'done', reply: 'Plan below. Nothing happens until you say go.', created_at: t(300), updated_at: t(240) },
+      { id: 'r5', convo: 'cv1', agent: 'chief', parent: 'r4', text: "Do the lounge iMacs too\n\n" + "Check with me first: tell me what you'll do and wait for my go.", status: 'done', reply: 'Updated: Doki does the 2 lounge iMacs too, so 9 in all. Say go when ready.', created_at: t(5), updated_at: t(3) }],
     activity: [{ title: 'Filed 3 receipts', status: 'shadow', at: t(4) }, { title: 'Drafted reply to Carly', status: 'awaiting', at: t(12) }],
     jobs: [],
+    convos: [
+      { id: 'cv1', title: 'Office computers ready', owner: 'chief', agents: ['chief', 'systems', 'nakh'], state: 'needs_you', autonomy: 'check', summary: 'Plan is ready: Doki enrols the Macs, Dean sets up teacher accounts. Waiting on your Go.', last_at: t(3), created_at: t(300) },
+      { id: 'cv2', title: 'Apple Business: Microsoft sign in turned on', owner: 'systems', agents: ['systems', 'guardian'], state: 'needs_you', autonomy: 'check', summary: 'Did you turn this on at 4:43 pm? If not, Doki locks it down.', last_at: t(40), created_at: t(45) },
+      { id: 'cv3', title: 'IICanada Sep to Nov funds', owner: 'money', agents: ['money'], state: 'waiting', waiting_on: 'Nevin', autonomy: 'auto', summary: 'Asked Nevin which day the money landed.', last_at: t(60), created_at: t(65) },
+      { id: 'cv4', title: 'Jobber payment for the Feb 10 chair massage', owner: 'money', agents: ['money'], state: 'working', autonomy: 'auto', summary: 'Watching for it. Due Jan 4.', last_at: t(95), created_at: t(100) },
+      { id: 'cv5', title: 'Teams recordings auto delete', owner: 'systems', agents: ['systems'], state: 'done', autonomy: 'auto', summary: 'Retention set to keep recordings for a year.', last_at: t(20), created_at: t(120) },
+    ],
+    posts: [
+      { id: 'p1', convo: 'cv1', at: t(240), who: 'chief', kind: 'plan', text: 'Doki: enrol all 7 office Macs in Apple Business and push the apps.\nDean: make teacher accounts for the 3 new instructors.\nYou: scan each Mac with your phone when Doki says ready.' },
+      { id: 'p2', convo: 'cv1', at: t(200), who: 'systems', kind: 'update', text: 'checked the Macs: all 7 are erased and on the network.' },
+      { id: 'p3', convo: 'cv2', at: t(40), who: 'systems', kind: 'update', text: 'read the Apple notice. It is genuine, from no-reply@apple.com.' },
+      { id: 'p4', convo: 'cv3', at: t(60), who: 'money', kind: 'handoff', text: 'asked Nevin which day the Sep to Nov funds landed.' },
+      { id: 'p5', convo: 'cv5', at: t(20), who: 'systems', kind: 'done', text: 'Done. Recordings now stay a year. Nothing else changed.' },
+    ],
+    todos: [
+      { id: 'td1', convo: 'cv1', text: 'Scan each Mac with your phone', who: 'you', done: false, ord: 1 },
+      { id: 'td2', convo: 'cv1', text: 'Tell Doki which Mac is the front desk', who: 'you', done: true, ord: 0 },
+      { id: 'td3', convo: 'cv3', text: 'Confirm the date the funds arrived', who: 'Nevin', done: false, ord: 0 },
+    ],
   };
 }
 let state = null;
@@ -722,6 +802,129 @@ function openRoom(id) { openAgent = id; $('roomBunker').href = 'bunker.html#foll
 function closeRoom() { openAgent = null; $('room').classList.remove('show'); $('roomText').blur(); if (typeof roomVoice !== 'undefined') (roomVoice.pause || roomVoice.reset)(); }
 document.addEventListener('click', (e) => { const t = e.target.closest('.agent'); if (t) openRoom(t.dataset.agent); });
 $('roomClose').addEventListener('click', closeRoom);
+
+// Inbox: every piece of work is one conversation (supabase/008). His ask, the plan by owner, hand-offs,
+// progress, approvals and his to-dos, in order, with one reply box. "go" approves.
+const SEEN = (() => { try { return JSON.parse(store.get('arc.seen.v1')) || {}; } catch { return {}; } })();
+const LAST_VISIT = Number(store.get('arc.lastvisit') || 0);
+document.addEventListener('visibilitychange', () => { if (document.hidden) store.set('arc.lastvisit', String(Date.now())); });
+let openConvo = null, INBOX_ALL = false;
+const GO_WORDS = /^(go|go ahead|yes go|yes,? go ahead|do it|yes do it|yes)[.!]?$/i;
+const tms = (x) => new Date(x || 0).getTime();
+const convoAsks = (data, id) => (data.requests || []).filter((r) => r.convo === id).sort((a, b) => tms(a.created_at) - tms(b.created_at));
+const convoCards = (data, id) => (data.cards || []).filter((c) => c.convo === id);
+function convoWaiting(data, v) {
+  const asks = convoAsks(data, v.id), last = asks[asks.length - 1];
+  return !!(last && last.text.includes(CHECK_FIRST) && last.reply && last.status !== 'new' && last.status !== 'working');
+}
+function convoNeeds(data, v) { return v.state === 'needs_you' || convoCards(data, v.id).some((c) => !isWorking(c)) || convoWaiting(data, v) || (data.todos || []).some((d) => d.convo === v.id && d.who === 'you' && !d.done) && v.state !== 'done'; }
+function convoLabel(data, v) {
+  if (v.state === 'done') return ['done', 'Done'];
+  if (convoNeeds(data, v)) return ['needs_you', 'Needs you'];
+  if (v.state === 'waiting') return ['waiting', 'Waiting on ' + (v.waiting_on || 'someone')];
+  return ['working', toName(v.owner || 'chief') + ' working'];
+}
+function renderInbox(data) {
+  const convos = data.convos || [];
+  $('inboxHead').hidden = $('inbox').hidden = !convos.length;
+  if (!convos.length) { if (openConvo) closeConvo(); return; }
+  const rank = (v) => v.state === 'done' ? 3 : convoNeeds(data, v) ? 0 : v.pinned ? 1 : 2;
+  const list = convos.slice().sort((a, b) => rank(a) - rank(b) || tms(b.last_at) - tms(a.last_at));
+  const live = list.filter((v) => v.state !== 'done'), done = list.filter((v) => v.state === 'done');
+  const needN = live.filter((v) => convoNeeds(data, v)).length;
+  $('inboxHead').textContent = needN ? `Inbox · ${needN} need you` : 'Inbox';
+  let away = '';
+  if (LAST_VISIT) {
+    const fin = done.filter((v) => tms(v.last_at) > LAST_VISIT).length, moved = live.filter((v) => tms(v.last_at) > LAST_VISIT).length;
+    if (fin || moved) away = `<div class="away glass">While you were away: ${fin ? `<b>${fin} finished</b>` : ''}${fin && moved ? ', ' : ''}${moved ? `<b>${moved} moved forward</b>` : ''}.${needN ? ` ${needN} ${needN === 1 ? 'needs' : 'need'} you.` : ' Nothing needs you.'}</div>`;
+  }
+  const row = (v) => { const [k, l] = convoLabel(data, v); const seen = SEEN[v.id] ?? LAST_VISIT, unread = !!seen && tms(v.last_at) > seen;
+    return `<div class="cv glass ${v.state === 'done' ? 'done' : ''} ${unread ? 'unread' : ''}" data-cv="${esc(v.id)}">${glyph(v.owner || 'chief', 30, k === 'working')}
+      <div class="cm"><div class="ct"><b>${esc(v.title)}</b><span>${ago(v.last_at)}</span></div>
+      ${v.summary ? `<p class="cs">${esc(v.summary)}</p>` : ''}<span class="st ${k}">${esc(l)}</span></div></div>`; };
+  const shown = INBOX_ALL ? live : live.slice(0, 6);
+  $('inbox').innerHTML = away + shown.map(row).join('')
+    + (live.length > shown.length ? `<button class="cvmore" data-more="1">${live.length - shown.length} more</button>` : '')
+    + (done.length ? `<button class="cvmore" data-done="1">${INBOX_ALL ? 'Hide done' : `Done lately · ${done.length}`}</button>` + (INBOX_ALL ? done.map(row).join('') : '') : '');
+  if (openConvo) renderConvo(data);
+}
+function renderConvo(data) {
+  const v = (data.convos || []).find((x) => x.id === openConvo);
+  if (!v) return closeConvo();
+  $('cvTitle').textContent = v.title;
+  $('cvWho').innerHTML = [v.owner || 'chief', ...(v.agents || []).filter((a) => a !== (v.owner || 'chief'))].map((a) => glyph(a, 26)).join('');
+  $('cvAuto').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === (v.autonomy || 'check')));
+  $('cvDone').textContent = v.state === 'done' ? 'Reopen' : 'Done';
+  const todos = (data.todos || []).filter((d) => d.convo === v.id);
+  const mine = todos.filter((d) => d.who === 'you'), theirs = todos.filter((d) => d.who !== 'you');
+  const todoHtml = (d) => `<div class="todo ${d.done ? 'done' : ''}" data-todo="${esc(d.id)}"><i>${d.done ? '&#10003;' : ''}</i><span>${esc(d.text)}${d.who !== 'you' ? `<small>${esc(d.who)}</small>` : ''}</span></div>`;
+  const items = [];
+  for (const r of convoAsks(data, v.id)) {
+    items.push({ at: r.created_at, html: `<div class="msg you">${r.text.startsWith(GO) ? 'Go ahead' : esc(plainAsk(r.text))}</div>` });
+    items.push({ at: r.updated_at || r.created_at, html: r.status === 'new' || r.status === 'working' ? `<div class="msg them working">${esc(toName(r.agent || 'chief'))} is on it…</div>` : r.reply ? `<div class="msg them">${esc(r.reply)}</div>` : '' });
+  }
+  for (const p of (data.posts || []).filter((x) => x.convo === v.id)) {
+    const who = p.who === 'you' ? 'You' : toName(p.who);
+    items.push({ at: p.at, html: p.who === 'you' ? `<div class="msg you">${esc(p.text)}</div>`
+      : `<div class="post ${esc(p.kind)}">${glyph(p.who, 22)}<div class="pw">${p.kind === 'plan' || p.kind === 'done' ? esc(p.text) : `<b>${esc(who)}</b> ${esc(p.text)}`}<em>${ago(p.at)}</em></div></div>` });
+  }
+  for (const c of convoCards(data, v.id)) {
+    items.push({ at: c.created_at, html: isWorking(c) ? `<div class="post">${glyph(agentIdByName(data, c.agent) || 'chief', 22, true)}<div class="pw"><b>${esc(c.agent || 'Arc')}</b> is working on “${esc(c.title)}”</div></div>`
+      : `<div class="ask-card glass" data-card="${esc(c.id)}"><p class="t">${esc(c.title)}</p>${c.why ? `<p class="y">${esc(c.why)}</p>` : ''}${c.detail ? `<p class="y">${esc(c.detail)}</p>` : ''}
+        <div class="acts"><button class="pill yes" data-ca="yes">&#10003; Yes</button><button class="pill no" data-ca="no">&#10005; No</button></div></div>` });
+  }
+  items.sort((a, b) => tms(a.at) - tms(b.at));
+  let lastDay = '', html = '';
+  for (const it of items) { if (!it.html) continue; const d = new Date(it.at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); if (d !== lastDay) { html += `<div class="day">${esc(d)}</div>`; lastDay = d; } html += it.html; }
+  const go = convoWaiting(data, v) ? `<div class="gobar"><button data-go="1">&#10003; Go</button><span>or type a change below</span></div>` : '';
+  const body = $('cvBody'), atBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 60;
+  body.innerHTML = (mine.length ? `<div class="todos glass"><h4>Your part · ${mine.filter((d) => !d.done).length} left</h4>${mine.map(todoHtml).join('')}</div>` : '')
+    + (theirs.length ? `<div class="todos glass"><h4>Others</h4>${theirs.map(todoHtml).join('')}</div>` : '')
+    + (html || '<p class="lane">Nothing here yet.</p>') + go;
+  if (atBottom || renderConvo.justOpened) { body.scrollTop = body.scrollHeight; renderConvo.justOpened = false; }
+  SEEN[v.id] = Date.now(); store.set('arc.seen.v1', JSON.stringify(SEEN));
+}
+function openConvoView(id) { openConvo = id; renderConvo.justOpened = true; $('convo').classList.add('show'); if (state) render(state); }
+function closeConvo() { openConvo = null; $('convo').classList.remove('show'); $('cvText').blur(); if (state) renderInbox(state); }
+$('cvClose').addEventListener('click', closeConvo);
+$('inbox').addEventListener('click', (e) => {
+  if (e.target.closest('[data-more]') || e.target.closest('[data-done]')) { INBOX_ALL = !INBOX_ALL; if (state) renderInbox(state); return; }
+  const r = e.target.closest('.cv'); if (r) openConvoView(r.dataset.cv);
+});
+async function convoChange(change) {
+  const v = (state.convos || []).find((x) => x.id === openConvo); if (!v) return;
+  Object.assign(v, change); render(state);
+  if (DEMO) return;
+  try { await rpc('op_app_convo', { p_id: v.id, p_change: change }); OpLive.changed(); } catch { toast('Did not save. Try again.'); refresh(); }
+}
+$('cvAuto').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { convoChange({ autonomy: b.dataset.v }); toast(b.dataset.v === 'auto' ? 'They handle it and tell you after' : 'They check with you first'); } });
+$('cvDone').addEventListener('click', () => { const v = (state.convos || []).find((x) => x.id === openConvo); if (!v) return; const d = v.state !== 'done'; convoChange({ state: d ? 'done' : 'working' }); if (d) { toast('Done'); closeConvo(); } });
+async function convoSend(text) {
+  const v = (state.convos || []).find((x) => x.id === openConvo); if (!v || !text.trim()) return;
+  const asks = convoAsks(state, v.id), root = asks[0], last = asks[asks.length - 1];
+  const go = GO_WORDS.test(text.trim());
+  const words = go ? GO + (root ? plainAsk(root.text) : 'the plan above.') : text.trim() + (v.autonomy === 'auto' ? '' : '\n\n' + CHECK_FIRST);
+  const tmp = { id: 'tmp-' + Date.now(), created_at: new Date().toISOString(), text: words, status: 'new', agent: (last && last.agent) || v.owner || 'chief', convo: v.id, parent: root ? root.id : null };
+  state.requests = [tmp, ...(state.requests || [])]; v.last_at = tmp.created_at; renderConvo.justOpened = true; render(state);
+  if (DEMO) { setTimeout(() => { tmp.status = 'done'; tmp.reply = go ? 'On it. Doki has the Macs, Dean has the accounts.' : 'Updated plan:\nDoki: enrol the lounge iMacs too.\nYou: scan each Mac.'; render(state); }, 1200); return; }
+  try { await rpc('op_app_ask', { p_text: words, p_agent: null, p_parent: last ? last.id : null, p_convo: v.id }); OpLive.changed(); refresh(); setTimeout(refresh, 5000); }
+  catch { state.requests = state.requests.filter((r) => r !== tmp); render(state); toast('Did not send. Try again.'); }
+}
+$('cvForm').addEventListener('submit', (e) => { e.preventDefault(); const t = $('cvText').value; $('cvText').value = ''; $('cvText').style.height = 'auto'; convoSend(t); });
+$('cvText').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('cvForm').requestSubmit(); } });
+$('cvText').addEventListener('input', (e) => { const t = e.target; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 140) + 'px'; });
+$('cvBody').addEventListener('click', async (e) => {
+  if (e.target.closest('[data-go]')) return convoSend('go');
+  const td = e.target.closest('.todo');
+  if (td) {
+    const d = (state.todos || []).find((x) => x.id === td.dataset.todo); if (!d) return;
+    d.done = !d.done; render(state);
+    if (!DEMO) try { await rpc('op_app_todo', { p_id: d.id, p_done: d.done }); OpLive.changed(); } catch { d.done = !d.done; render(state); toast('Did not save. Try again.'); }
+    return;
+  }
+  const ca = e.target.closest('[data-ca]');
+  if (ca) { const id = ca.closest('.ask-card').dataset.card; answerCard(id, ca.dataset.ca); }
+});
 async function refresh() {
   if (DEMO) return;
   try { state = await rpc('op_app_home', {}); render(state); }
@@ -958,7 +1161,7 @@ function askWaiting(t) {
 }
 function renderAsks(data) {
   const fresh = (r) => r.status === 'new' || r.status === 'working' || Date.now() - new Date(r.updated_at || r.created_at).getTime() < 10 * 60e3;
-  const shown = askThreads(data.requests || []).filter((t) => (!t.agent || t.agent === 'chief' || t.root.text.includes(CHECK_FIRST)) && (askWaiting(t) || t.items.some((i) => fresh(i.r))))
+  const shown = askThreads((data.requests || []).filter((r) => !r.convo)) // asks in a conversation live in the Inbox.filter((t) => (!t.agent || t.agent === 'chief' || t.root.text.includes(CHECK_FIRST)) && (askWaiting(t) || t.items.some((i) => fresh(i.r))))
     .sort((a, b) => new Date(b.last.updated_at || b.last.created_at) - new Date(a.last.updated_at || a.last.created_at)).slice(0, 2);
   $('requests').innerHTML = shown.map((t) => {
     const by = t.root.text.split('\n\n').find((p) => p.startsWith('By '));
