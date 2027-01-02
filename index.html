@@ -323,6 +323,8 @@
   .jreply { display: flex; gap: 8px; margin-top: 10px; }
   .jreply input { flex: 1; min-width: 0; height: 38px; border-radius: 99px; border: .6px solid var(--hair); background: rgba(255,255,255,.04); color: var(--text); padding: 0 14px; font: 15px -apple-system, system-ui; }
   .jreply button { height: 38px; padding: 0 16px; border-radius: 99px; border: 0; background: var(--gold); color: #000; font: 600 14px -apple-system, system-ui; }
+  #mail { z-index: 30; }
+  .view-email.theirs { color: var(--text); margin-left: 8px; }
   .mine-btn { margin: 10px 0 0 8px; height: 36px; padding: 0 14px; border-radius: 18px; border: .6px solid var(--hair); background: none; color: var(--text); font-size: 14px; }
   .job .jt { font-size: 15px; margin: 0; }
   .job .jm { font: 500 9.5px/1.5 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); margin: 6px 0 0; }
@@ -447,7 +449,7 @@
     </div>
   </div>
   <div id="mail" class="room">
-    <header><h2>Email</h2><button id="mailClose" aria-label="Close">&#10005;</button></header>
+    <header><h2 id="mailTitle">Email</h2><button id="mailClose" aria-label="Close">&#10005;</button></header>
     <div class="body mailbody">
       <dl id="mailHead" class="mailhead"></dl>
       <p id="mailNote" class="hint"></p>
@@ -988,7 +990,7 @@ $('chipCrew').addEventListener('click', () => { $('crewView').classList.add('sho
 $('crewClose').addEventListener('click', () => $('crewView').classList.remove('show'));
 function askCardHtml(c) {
   return `<div class="ask-card glass" data-card="${esc(c.id)}"><p class="t">${esc(c.title)}</p>${c.why ? `<p class="y">${linky(c.why)}</p>` : ''}${c.detail ? `<p class="y">${linky(c.detail)}</p>` : ''}
-    ${c.kind === 'draft_email' && /^(NAKH|KAY)/.test(c.vault || '') ? `<button type="button" class="view-email" data-id="${esc(c.id)}">View email and send</button>` : ''}${c.kind === 'draft_email' ? `<button type="button" class="mine-btn" data-ca="mine">I'll answer it myself</button>` : ''}
+    ${c.kind === 'draft_email' && /^(NAKH|KAY)/.test(c.vault || '') ? `<button type="button" class="view-email" data-id="${esc(c.id)}">View email and send</button>` : ''}${c.kind === 'draft_email' ? `<button type="button" class="view-email theirs" data-id="src:${esc(c.id)}">See their email</button><button type="button" class="mine-btn" data-ca="mine">I'll answer it myself</button>` : ''}
     <div class="acts"><button class="pill yes" data-ca="yes">&#10003; Yes</button><button class="pill no" data-ca="no">&#10005; No</button></div>
     <form class="edit-line"><input placeholder="Or say what to change" enterkeyhint="send"><button>Send</button></form></div>`;
 }
@@ -1624,16 +1626,17 @@ async function loadMail() {
   try { p = DEMO ? { html: '<p style="font-family:sans-serif">Demo email</p>', hash: 'demo', from: 'hussain@nakhcollective.com', to: 'Carly', cc: '', subject: 'January timetable', reply: true } : await rpc('op_app_preview', { p_id: mail.id }); }
   catch { mailMsg("Couldn't load the email. Trying again."); mail.timer = setTimeout(loadMail, 4000); return; }
   if (!mail.id) return;
-  if (!p) { $('mailSend').disabled = true; mailMsg('Preparing preview…'); mail.timer = setTimeout(loadMail, 4000); return; }
+  if (!p) { $('mailSend').disabled = true; mailMsg(mail.theirs ? 'Fetching their email…' : 'Preparing preview…'); mail.timer = setTimeout(loadMail, 4000); return; }
   mail.hash = p.hash;
   $('mailHead').innerHTML = [['From', p.from], ['To', p.to], ['Cc', p.cc], ['Subject', p.subject]].filter(([, v]) => v)
     .map(([k, v]) => `<dt>${k}</dt><dd>${esc(Array.isArray(v) ? v.join(', ') : v)}</dd>`).join('');
   $('mailNote').textContent = p.reply ? 'The earlier thread is quoted below it.' : '';
   $('mailFrame').srcdoc = p.html || '';
   $('mailSend').disabled = !!edited;
+  if (mail.theirs) { $('mailNote').textContent = ''; mailMsg('What they sent. Close this to answer on the card.'); return; }
   mailMsg(edited ? "You changed the text on the card. Tap Yes there to save your version as a draft, or undo your edits to send this one." : 'This is exactly what goes out.');
 }
-function showMail(id) { closeRoom(); mail.id = id; mail.hash = null; $('mailHead').innerHTML = ''; $('mailNote').textContent = ''; $('mailFrame').srcdoc = ''; $('mailSend').disabled = true; mailMsg('Loading…'); $('mail').classList.add('show'); loadMail(); }
+function showMail(id) { closeRoom(); mail.id = id; mail.theirs = String(id).startsWith('src:'); $('mailTitle').textContent = mail.theirs ? 'Their email' : 'Email'; $('mailSend').style.display = mail.theirs ? 'none' : ''; mail.hash = null; $('mailHead').innerHTML = ''; $('mailNote').textContent = ''; $('mailFrame').srcdoc = ''; $('mailSend').disabled = true; mailMsg('Loading…'); $('mail').classList.add('show'); loadMail(); }
 $('mailClose').addEventListener('click', closeMail);
 $('mailFrame').addEventListener('load', () => { try { const d = $('mailFrame').contentDocument; if (d && d.body) $('mailFrame').style.height = Math.max(d.documentElement.scrollHeight, 300) + 'px'; } catch {} });
 $('mailSend').addEventListener('click', async () => {
