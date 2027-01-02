@@ -289,6 +289,17 @@
   @keyframes rise { from { opacity: 0; transform: translateY(18px); } }
   .room header { padding: calc(env(safe-area-inset-top) + 16px) 20px 12px; display: flex; align-items: center; gap: 12px; border-bottom: .5px solid var(--line); }
   .room header .glyph { --s: 34px; }
+  .teamnote { color: var(--dim); font-size: 14px; margin: 4px 2px 14px; }
+  .tperson { display: flex; align-items: baseline; gap: 8px; margin: 18px 2px 8px; font: 600 17px/1.2 -apple-system, system-ui; }
+  .tperson span { color: var(--dim); font: 500 12px/1 ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; }
+  .titem { padding: 14px 16px; margin-bottom: 10px; border-radius: 18px; }
+  .titem.stuck { box-shadow: inset 0 0 0 1px rgba(230,160,80,.45); }
+  .titem b { display: block; font-size: 15.5px; line-height: 1.3; }
+  .titem p { margin: 6px 0 0; color: var(--dim); font-size: 14px; line-height: 1.4; }
+  .titem .tm { margin-top: 8px; font: 500 11.5px/1 ui-monospace, monospace; letter-spacing: .06em; color: var(--dim); text-transform: uppercase; }
+  .titem .tm .late { color: #e6a050; }
+  .titem .qa { margin-top: 12px; }
+  #chipTeam i { font-style: normal; margin-left: 6px; font-size: 12px; opacity: .8; }
   .room header h2 { margin: 0; font: 600 24px/1 -apple-system, "SF Pro Display", system-ui; letter-spacing: -.02em; flex: 1; }
   .room header .bk { flex: none; height: 40px; padding: 0 14px; display: flex; align-items: center; border-radius: 99px; border: .6px solid var(--hair); color: var(--gold); font: 500 13px/1 -apple-system, system-ui; text-decoration: none; }
   .menu a.bk { flex: 1; height: 38px; display: flex; align-items: center; justify-content: center; border-radius: 99px; background: rgba(255,255,255,.04); border: .6px solid var(--hair); font: 500 13px/1 inherit; color: var(--gold); text-decoration: none; }
@@ -323,9 +334,9 @@
   .cv .q { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: rgba(201,169,110,.1); color: var(--text); font-size: 14.5px; }
   a.lk { color: var(--cyan); text-decoration: underline; text-underline-offset: 2px; word-break: break-all; }
   .todo a.lk { position: relative; z-index: 1; }
-  .cv .qa { display: flex; gap: 8px; margin-top: 8px; }
-  .cv .qa button { flex: 1; height: 38px; border-radius: 99px; border: .6px solid var(--hair); background: none; color: var(--text); font: 600 14px/1 -apple-system, system-ui; }
-  .cv .qa .y { background: linear-gradient(180deg, var(--yes), #93B579); color: rgba(0,0,0,.85); border: 0; }
+  .cv .qa, .titem .qa { display: flex; gap: 8px; margin-top: 8px; }
+  .cv .qa button, .titem .qa button { flex: 1; height: 38px; border-radius: 99px; border: .6px solid var(--hair); background: none; color: var(--text); font: 600 14px/1 -apple-system, system-ui; }
+  .cv .qa .y, .titem .qa .y { background: linear-gradient(180deg, var(--yes), #93B579); color: rgba(0,0,0,.85); border: 0; }
   .cv.starting { opacity: .8; }
   .ask-card .edit-line { display: flex; gap: 8px; margin-top: 10px; }
   .ask-card .edit-line input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 12px; border: .6px solid var(--line); background: var(--well); color: var(--text); font-size: 14px; }
@@ -399,7 +410,7 @@
       <div class="reactor" id="reactor"></div>
       <h1 id="greeting"></h1>
       <div class="status"><span id="dot" class="dot"></span><span id="statusText" class="mono">Connecting</span><span class="sep">&middot;</span><span id="working" class="mono">All quiet</span></div>
-      <div class="chips"><button id="chipBrief" data-screen="brief">Brief</button><button id="chipCrew" type="button">Crew</button><button id="chipWrap" data-screen="wrap" hidden>Wrap</button><button id="chipNeeds" data-screen="needs" hidden>Needs</button></div>
+      <div class="chips"><button id="chipBrief" data-screen="brief">Brief</button><button id="chipTeam" type="button">Team</button><button id="chipCrew" type="button">Crew</button><button id="chipWrap" data-screen="wrap" hidden>Wrap</button><button id="chipNeeds" data-screen="needs" hidden>Needs</button></div>
     </header>
     <div id="webHint" class="webhint glass" hidden><span>This is the web version. For voice, use the <b>Arc app</b>: the gold reactor icon on your home screen (no WEB badge).</span><button id="webHintOk" aria-label="Got it">Got it</button></div>
 
@@ -466,6 +477,10 @@
       <div class="section">Recent</div>
       <div id="activity" class="list glass"></div>
     </div>
+  </div>
+  <div id="teamView" class="room">
+    <header><h2>The team</h2><button id="teamClose" aria-label="Close">&#10005;</button></header>
+    <div class="body"><p class="teamnote">What's with Nevin, Aliana, Nerissa and the rest. Nudge them, help, or take it yourself.</p><div id="team"></div></div>
   </div>
   <div id="convo" class="room">
     <header><h2 id="cvTitle"></h2><button id="cvClose" aria-label="Close">&#10005;</button></header>
@@ -761,6 +776,8 @@ function demoData() {
       { id: 'cv2', title: 'Apple Business: Microsoft sign in turned on', owner: 'systems', agents: ['systems', 'guardian'], state: 'needs_you', autonomy: 'check', summary: 'Did you turn this on at 4:43 pm? If not, Doki locks it down.', last_at: t(40), created_at: t(45) },
       { id: 'cv3', title: 'IICanada Sep to Nov funds', owner: 'money', agents: ['money'], state: 'waiting', waiting_on: 'Nevin', autonomy: 'auto', summary: 'Asked Nevin which day the money landed.', last_at: t(60), created_at: t(65) },
       { id: 'cv4', title: 'Jobber payment for the Feb 10 chair massage', owner: 'money', agents: ['money'], state: 'working', autonomy: 'auto', summary: 'Watching for it. Due Jan 4.', last_at: t(95), created_at: t(100) },
+      { id: 'cv6', title: 'November CRA payroll remittance', owner: 'money', agents: ['money'], state: 'waiting', waiting_on: 'Nevin', autonomy: 'auto', summary: 'On the board for Nevin: confirm it was paid. https://mynakh.vercel.app/tasks', due: '2026-12-15', last_at: t(60 * 24 * 5), created_at: t(60 * 24 * 9) },
+      { id: 'cv7', title: 'Admissions Bookings page settings', owner: 'nakh', agents: ['nakh'], state: 'waiting', waiting_on: 'Aliana', autonomy: 'auto', summary: 'Aliana is fixing the booking times.', last_at: t(300), created_at: t(900) },
       { id: 'cv5', title: 'Teams recordings auto delete', owner: 'systems', agents: ['systems'], state: 'done', autonomy: 'auto', summary: 'Retention set to keep recordings for a year.', last_at: t(20), created_at: t(120) },
     ],
     posts: [
@@ -859,8 +876,36 @@ function quickHtml(data, v) {
   if (td) return `<p class="q">Your turn: ${linky(td.text)}</p><div class="qa"><button class="y" data-qtodo="${esc(td.id)}">&#10003; Done</button><button data-open="1">Open</button></div>`;
   return '';
 }
+// Team work: conversations waiting on someone on the team, not on him.
+const ME = /^(hussain|you|him|me)$/i;
+function isTeam(data, v) { return v.state !== 'done' && v.waiting_on && !ME.test(v.waiting_on.trim()) && !convoNeeds(data, v); }
+function teamStuck(v) { const due = v.due && new Date(v.due + 'T23:59:00') < new Date(); return due || Date.now() - tms(v.last_at) > 3 * 864e5; }
+function renderTeam(data) {
+  const items = (data.convos || []).filter((v) => isTeam(data, v));
+  const stuck = items.filter(teamStuck).length;
+  $('chipTeam').innerHTML = `Team${items.length ? `<i>${stuck ? stuck + ' stuck' : items.length}</i>` : ''}`;
+  const by = {}; for (const v of items) (by[v.waiting_on.trim()] ??= []).push(v);
+  const people = Object.keys(by).sort((a, b) => by[b].filter(teamStuck).length - by[a].filter(teamStuck).length || by[b].length - by[a].length);
+  $('team').innerHTML = people.map((n) => { const list = by[n].sort((a, b) => teamStuck(b) - teamStuck(a) || tms(a.last_at) - tms(b.last_at));
+    return `<div class="tperson">${esc(n)}<span>${list.length} open${list.filter(teamStuck).length ? ` · ${list.filter(teamStuck).length} stuck` : ''}</span></div>` + list.map((v) => {
+      const late = v.due && new Date(v.due + 'T23:59:00') < new Date();
+      return `<div class="titem glass ${teamStuck(v) ? 'stuck' : ''}" data-tv="${esc(v.id)}"><b>${esc(v.title)}</b>${v.summary ? `<p>${linky(v.summary)}</p>` : ''}
+        <div class="tm">${v.due ? `<span class="${late ? 'late' : ''}">${late ? 'Overdue ' : 'Due '}${esc(v.due)}</span> · ` : ''}${(() => { const g = ago(v.last_at); return /now/i.test(g) ? 'moved just now' : `moved ${g} ago`; })()}</div>
+        <div class="qa"><button data-tact="nudge">Nudge</button><button data-tact="take">I'll take it</button><button class="y" data-tact="open">Open</button></div></div>`; }).join(''); }).join('')
+    || `<div class="empty glass"><b>Nothing with the team</b><span>When the Crew hands work to someone, it shows here.</span></div>`;
+}
+$('chipTeam').addEventListener('click', () => { $('teamView').classList.add('show'); if (state) renderTeam(state); });
+$('teamClose').addEventListener('click', () => $('teamView').classList.remove('show'));
+$('team').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tact]'); if (!b) return;
+  const v = (state.convos || []).find((x) => x.id === b.closest('[data-tv]').dataset.tv); if (!v) return;
+  if (b.dataset.tact === 'open') { openConvoView(v.id); return; }
+  const words = b.dataset.tact === 'nudge' ? `Nudge ${v.waiting_on} on this.` : "I'll take this myself.";
+  sayIn(v, words); toast(b.dataset.tact === 'nudge' ? `Nudging ${v.waiting_on}.` : "It's yours. Your steps will show in the Inbox.");
+});
 function renderInbox(data) {
-  const convos = data.convos || [];
+  renderTeam(data);
+  const convos = (data.convos || []).filter((v) => !isTeam(data, v));
   const runningList = (v) => / running list$/.test(v.title || '');
   const rank = (v) => v.state === 'done' ? 4 : convoNeeds(data, v) ? 0 : v.pinned ? 1 : runningList(v) ? 3 : 2;
   const q = FIND.trim().toLowerCase();
@@ -980,6 +1025,14 @@ async function convoChange(change) {
 }
 $('cvAuto').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { convoChange({ autonomy: b.dataset.v }); toast(b.dataset.v === 'auto' ? 'They handle it and tell you after' : 'They check with you first'); } });
 $('cvDone').addEventListener('click', () => { const v = (state.convos || []).find((x) => x.id === openConvo); if (!v) return; const d = v.state !== 'done'; convoChange({ state: d ? 'done' : 'working' }); if (d) { toast('Done'); closeConvo(); } });
+async function sayIn(v, words) {
+  const asks = convoAsks(state, v.id), root = asks[0], last = asks[asks.length - 1];
+  const tmp = { id: 'tmp-' + Date.now(), created_at: new Date().toISOString(), text: words, status: 'new', agent: (last && last.agent) || v.owner || 'chief', convo: v.id, parent: root ? root.id : null };
+  state.requests = [tmp, ...(state.requests || [])]; v.last_at = tmp.created_at; render(state);
+  if (DEMO) { setTimeout(() => { tmp.status = 'done'; tmp.reply = 'Done.'; render(state); }, 1200); return; }
+  try { await rpc('op_app_ask', { p_text: words, p_agent: null, p_parent: last ? last.id : null, p_convo: v.id }); OpLive.changed(); refresh(); }
+  catch { state.requests = state.requests.filter((r) => r !== tmp); render(state); toast('Did not send. Try again.'); }
+}
 async function convoSend(text) {
   if (String(openConvo).startsWith('card:')) { const id = openConvo.slice(5), t = text.trim(); if (t) answerCard(id, GO_WORDS.test(t) ? 'yes' : 'reply', t); return; }
   const v = (state.convos || []).find((x) => x.id === openConvo); if (!v || !text.trim()) return;
