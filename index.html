@@ -317,6 +317,13 @@
   .mailbar .hint { flex: 1; margin: 0; }
   .mailbar .pill[disabled] { opacity: .4; }
   .job { padding: 12px 14px; margin-bottom: 8px; border-radius: 16px; }
+  .doing .job { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+  .doing .job .jw { flex: 1; min-width: 0; }
+  .doing .job .jn { font: 600 12px/1 -apple-system, system-ui; color: var(--dim); margin-bottom: 4px; }
+  .jreply { display: flex; gap: 8px; margin-top: 10px; }
+  .jreply input { flex: 1; min-width: 0; height: 38px; border-radius: 99px; border: .6px solid var(--hair); background: rgba(255,255,255,.04); color: var(--text); padding: 0 14px; font: 15px -apple-system, system-ui; }
+  .jreply button { height: 38px; padding: 0 16px; border-radius: 99px; border: 0; background: var(--gold); color: #000; font: 600 14px -apple-system, system-ui; }
+  .mine-btn { margin: 10px 0 0 8px; height: 36px; padding: 0 14px; border-radius: 18px; border: .6px solid var(--hair); background: none; color: var(--text); font-size: 14px; }
   .job .jt { font-size: 15px; margin: 0; }
   .job .jm { font: 500 9.5px/1.5 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); margin: 6px 0 0; }
   .job .jp { color: var(--dim); font-size: 13px; margin: 6px 0 0; white-space: pre-wrap; }
@@ -470,6 +477,8 @@
   <div id="crewView" class="room">
     <header><h2>The Crew</h2><button id="crewClose" aria-label="Close">&#10005;</button></header>
     <div class="body">
+      <div class="section">What everyone's doing</div>
+      <div id="doing"></div>
       <div class="section" id="crewHead">The Crew</div>
       <div id="crew" class="crew"></div>
       <div class="section">War room</div>
@@ -870,16 +879,48 @@ function convoText(data, v) {
 // The one thing he'd answer right from the list: a card's question, or a plan waiting for Go.
 function quickHtml(data, v) {
   const c = convoCards(data, v.id).find((x) => !isWorking(x));
-  if (c) return `<p class="q">${esc(c.title)}</p><div class="qa">${c.kind === 'draft_email' ? '<button data-open="1">Look at it</button>' : `<button class="y" data-qc="${esc(c.id)}" data-a="yes">&#10003; Yes</button><button data-qc="${esc(c.id)}" data-a="no">No</button>`}</div>`;
+  if (c) return `<p class="q">${esc(c.title)}</p><div class="qa">${c.kind === 'draft_email' ? `<button data-open="1">Look at it</button><button data-qc="${esc(c.id)}" data-a="mine">I'll answer it</button>` : `<button class="y" data-qc="${esc(c.id)}" data-a="yes">&#10003; Yes</button><button data-qc="${esc(c.id)}" data-a="no">No</button>`}</div>`;
   if (convoWaiting(data, v)) return `<p class="q">Plan is ready</p><div class="qa"><button class="y" data-qgo="${esc(v.id)}">&#10003; Go</button><button data-open="1">See the plan</button></div>`;
   const td = (data.todos || []).find((d) => d.convo === v.id && d.who === 'you' && !d.done);
   if (td) return `<p class="q">Your turn: ${linky(td.text)}</p><div class="qa"><button class="y" data-qtodo="${esc(td.id)}">&#10003; Done</button><button data-open="1">Open</button></div>`;
   return '';
 }
 // Team work: conversations waiting on someone on the team, not on him.
-const ME = /^(hussain|you|him|me)$/i;
+const ME = /^(hussain|you|him|me)\b/i;
 function isTeam(data, v) { return v.state !== 'done' && v.waiting_on && !ME.test(v.waiting_on.trim()) && !convoNeeds(data, v); }
 function teamStuck(v) { const due = v.due && new Date(v.due + 'T23:59:00') < new Date(); return due || Date.now() - tms(v.last_at) > 3 * 864e5; }
+// Every open job across the Crew, newest movement first. Tap: its conversation, or reply right here.
+let JOB_OPEN = null;
+const I_ANSWER = "Don't send this. I'll answer these myself: ask me here instead, and remember I handle this kind of thing.";
+function renderDoing(data) {
+  const el = $('doing'); if (!el) return;
+  if (el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  const lastStep = (p) => (p || '').trim().split('\n').pop().replace(/^\d{4}-\d{2}-\d{2}\s*/, '');
+  const jobs = (data.jobs || []).filter((j) => j.status === 'open' || j.status === 'waiting')
+    .sort((a, b) => tms(b.updated_at || b.created_at) - tms(a.updated_at || a.created_at));
+  el.className = 'doing';
+  el.innerHTML = jobs.map((j) => { const a = (data.crew || []).find((x) => x.id === j.agent);
+    return `<div class="job glass ${j.status === 'waiting' ? 'waiting' : ''}" data-job="${esc(j.id)}">${glyph(j.agent || 'chief', 26, j.status === 'open')}<div class="jw">
+      <div class="jn">${esc(a ? a.name : toName(j.agent || 'chief'))} · ${j.status === 'waiting' ? `waiting on ${esc(j.waiting_on || 'someone')}` : 'working'}</div>
+      <p class="jt">${esc(j.title)}</p>${lastStep(j.progress) ? `<p class="jp">${linky(lastStep(j.progress))}</p>` : ''}
+      ${JOB_OPEN === j.id ? `<form class="jreply" data-jform="${esc(j.id)}"><input placeholder="Tell ${esc(a ? a.name : 'them')}…" enterkeyhint="send"><button>Send</button></form>` : ''}</div></div>`; }).join('')
+    || '<div class="row"><span class="t">Nobody is working on anything right now</span></div>';
+  const f = el.querySelector('.jreply input'); if (f) f.focus();
+}
+$('doing').addEventListener('click', (e) => {
+  if (e.target.closest('a.lk') || e.target.closest('.jreply')) return;
+  const row = e.target.closest('[data-job]'); if (!row) return;
+  const j = (state.jobs || []).find((x) => x.id === row.dataset.job); if (!j) return;
+  if (j.convo && (state.convos || []).some((v) => v.id === j.convo)) { openConvoView(j.convo); return; }
+  JOB_OPEN = JOB_OPEN === j.id ? null : j.id; renderDoing(state);
+});
+$('doing').addEventListener('submit', async (e) => {
+  e.preventDefault(); const f = e.target.closest('[data-jform]'); const t = f.querySelector('input').value.trim(); if (!t) return;
+  const j = (state.jobs || []).find((x) => x.id === f.dataset.jform); JOB_OPEN = null; f.querySelector('input').blur(); renderDoing(state);
+  if (DEMO) { toast('Sent.'); return; }
+  try { await rpc('op_app_ask', { p_text: `About "${j.title}": ${t}`, p_agent: j.agent, p_parent: null, p_convo: null }); toast(`Sent to ${toName(j.agent)}.`); OpLive.changed(); refresh(); }
+  catch { toast('Did not send. Try again.'); }
+});
 function renderTeam(data) {
   const items = (data.convos || []).filter((v) => isTeam(data, v));
   const stuck = items.filter(teamStuck).length;
@@ -904,7 +945,7 @@ $('team').addEventListener('click', (e) => {
   sayIn(v, words); toast(b.dataset.tact === 'nudge' ? `Nudging ${v.waiting_on}.` : "It's yours. Your steps will show in the Inbox.");
 });
 function renderInbox(data) {
-  renderTeam(data);
+  renderTeam(data); renderDoing(data);
   const convos = (data.convos || []).filter((v) => !isTeam(data, v));
   const runningList = (v) => / running list$/.test(v.title || '');
   const rank = (v) => v.state === 'done' ? 4 : convoNeeds(data, v) ? 0 : v.pinned ? 1 : runningList(v) ? 3 : 2;
@@ -928,7 +969,7 @@ function renderInbox(data) {
   const cardRow = (c) => { const aid = agentIdByName(data, c.agent) || 'chief';
     return `<div class="cv glass" data-cv="card:${esc(c.id)}">${glyph(aid, 30, isWorking(c))}<div class="cm"><div class="ct"><b>${esc(c.title)}</b><span>${c.created_at ? ago(c.created_at) : ''}</span></div>
       ${c.why ? `<p class="cs">${esc(c.why)}</p>` : ''}${isWorking(c) ? `<span class="st working">${esc(c.agent || 'Arc')} working</span>` : ''}
-      ${isWorking(c) ? '' : `<div class="qa">${c.kind === 'draft_email' ? '<button data-open="1">Look at it</button>' : `<button class="y" data-qc="${esc(c.id)}" data-a="yes">&#10003; Yes</button><button data-qc="${esc(c.id)}" data-a="no">No</button>`}</div>`}</div></div>`; };
+      ${isWorking(c) ? '' : `<div class="qa">${c.kind === 'draft_email' ? `<button data-open="1">Look at it</button><button data-qc="${esc(c.id)}" data-a="mine">I'll answer it</button>` : `<button class="y" data-qc="${esc(c.id)}" data-a="yes">&#10003; Yes</button><button data-qc="${esc(c.id)}" data-a="no">No</button>`}</div>`}</div></div>`; };
   const startRow = (r) => `<div class="cv glass starting">${glyph(r.agent || 'chief', 30, true)}<div class="cm"><div class="ct"><b>${esc(plainAsk(r.text).slice(0, 80))}</b><span>${ago(r.created_at)}</span></div>
     <p class="cs">${r.reply ? esc(r.reply) : 'Setting it up…'}</p><span class="st working">${esc(toName(r.agent || 'chief'))} starting</span></div></div>`;
   const needRows = live.filter((v) => rank(v) === 0), rest = live.filter((v) => rank(v) !== 0);
@@ -947,7 +988,7 @@ $('chipCrew').addEventListener('click', () => { $('crewView').classList.add('sho
 $('crewClose').addEventListener('click', () => $('crewView').classList.remove('show'));
 function askCardHtml(c) {
   return `<div class="ask-card glass" data-card="${esc(c.id)}"><p class="t">${esc(c.title)}</p>${c.why ? `<p class="y">${linky(c.why)}</p>` : ''}${c.detail ? `<p class="y">${linky(c.detail)}</p>` : ''}
-    ${c.kind === 'draft_email' && /^(NAKH|KAY)/.test(c.vault || '') ? `<button type="button" class="view-email" data-id="${esc(c.id)}">View email and send</button>` : ''}
+    ${c.kind === 'draft_email' && /^(NAKH|KAY)/.test(c.vault || '') ? `<button type="button" class="view-email" data-id="${esc(c.id)}">View email and send</button>` : ''}${c.kind === 'draft_email' ? `<button type="button" class="mine-btn" data-ca="mine">I'll answer it myself</button>` : ''}
     <div class="acts"><button class="pill yes" data-ca="yes">&#10003; Yes</button><button class="pill no" data-ca="no">&#10005; No</button></div>
     <form class="edit-line"><input placeholder="Or say what to change" enterkeyhint="send"><button>Send</button></form></div>`;
 }
@@ -1009,7 +1050,7 @@ function closeConvo() { openConvo = null; $('convo').classList.remove('show'); $
 $('cvClose').addEventListener('click', closeConvo);
 $('inbox').addEventListener('click', (e) => {
   if (e.target.closest('[data-more]') || e.target.closest('[data-done]')) { INBOX_ALL = !INBOX_ALL; if (state) renderInbox(state); return; }
-  const qc = e.target.closest('[data-qc]'); if (qc) { e.stopPropagation(); qc.closest('.cv').classList.add('leaving'); answerCard(qc.dataset.qc, qc.dataset.a); return; }
+  const qc = e.target.closest('[data-qc]'); if (qc) { e.stopPropagation(); qc.closest('.cv').classList.add('leaving'); if (qc.dataset.a === 'mine') answerCard(qc.dataset.qc, 'reply', I_ANSWER); else answerCard(qc.dataset.qc, qc.dataset.a); return; }
   if (e.target.closest('a.lk')) { e.stopPropagation(); return; }
   const qt = e.target.closest('[data-qtodo]');
   if (qt) { e.stopPropagation(); const d = (state.todos || []).find((x) => x.id === qt.dataset.qtodo); if (d) { d.done = true; render(state); toast('Done. They take it from here.');
@@ -1059,7 +1100,7 @@ $('cvBody').addEventListener('click', async (e) => {
     return;
   }
   const ca = e.target.closest('[data-ca]');
-  if (ca) { const id = ca.closest('.ask-card').dataset.card; answerCard(id, ca.dataset.ca); }
+  if (ca) { const id = ca.closest('.ask-card').dataset.card; if (ca.dataset.ca === 'mine') answerCard(id, 'reply', I_ANSWER); else answerCard(id, ca.dataset.ca); }
 });
 $('cvBody').addEventListener('submit', (e) => {
   const f = e.target.closest('.edit-line'); if (!f) return; e.preventDefault();
